@@ -2,20 +2,25 @@ const express = require("express");
 const authRouter = require('./router/userAuth');
 const notificationRouter = require('./router/notificationRouter');
 const app = express();
+const cors = require("cors");
 
+app.use(
+  cors({
+    origin: "http://localhost:5173",
+    credentials: true,
+  })
+);
 // Middlewares
+app.use((req, res, next) => {
+    console.log("Content-Type:", req.headers["content-type"]);
+    next();
+});
 app.use(express.json());
 app.use("/api/auth", authRouter);
 app.use("/api/notification", notificationRouter);
 
 
-// Health Check
-app.get("/", (req, res) => {
-    res.json({
-        success: true,
-        message: "Project Scaffold Engine API is running."
-    });
-});
+
 
 // Export app
 module.exports = app;

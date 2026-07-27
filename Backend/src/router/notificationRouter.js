@@ -1,5 +1,5 @@
 const express = require('express');
-const {createNotificaiton, ListNotifications, getNotification} = require('../controllers/notificationController');
+const {createNotificaiton, ListNotifications, getNotification, syncCreate} = require('../controllers/notificationController');
 const userMMiddleware = require('../middleware/userMiddleware');
 
 const notificationRouter = express.Router();
@@ -7,6 +7,6 @@ const notificationRouter = express.Router();
 notificationRouter.post("/create", userMMiddleware, createNotificaiton);
 notificationRouter.get("/", userMMiddleware,  ListNotifications);
 notificationRouter.get("/:id", userMMiddleware, getNotification);
-
+notificationRouter.post("/create/sync", userMMiddleware, syncCreate);
 
 module.exports = notificationRouter;
