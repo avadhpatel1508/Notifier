@@ -37,7 +37,6 @@ const db = require("../config/db");
 
                 console.log(`Notification ${notification._id} sent`);
             } catch (err) {
-                notification.attempts += 1;
                 await notification.save();
                 console.log(job.attemptsMade);
                 throw err;
@@ -51,6 +50,10 @@ const db = require("../config/db");
     });
 
     worker.on("failed", (job, err) => {
+        if (!job) {
+            console.log(`Job failed: ${err.message}`);
+            return;
+        }
         console.log( `Job ${job.id} failed (${job.attemptsMade}/${job.opts.attempts}): ${err.message}`);
     });
 
