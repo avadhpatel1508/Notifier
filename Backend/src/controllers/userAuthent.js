@@ -3,6 +3,8 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require('../models/User');
 const validate = require('../utils/validate');
+const redisClient  = require("../config/redis");
+
 const register = async(req, res)=>{
     try {
         const{ name, emailId, password}=req.body;
@@ -21,6 +23,11 @@ const register = async(req, res)=>{
             success: true,
             message: "User registered successfully",
             token,
+            user: {
+                id: user._id,
+                name: user.name,
+                emailId: user.emailId,
+            },
             data: {
                 id: user._id,
                 name: user.name,
@@ -34,11 +41,9 @@ const register = async(req, res)=>{
 const login  = async(req, res)=>{
     try{
         const {emailId, password}= req.body;
-        const isExist = await User.findOne({emailId});
-        if(!isExist) return res.status(409).json({ success: false, message: "Email not registered"});
+        const user = await User.findOne({emailId});
+        if(!user) return res.status(409).json({ success: false, message: "Email not registered"});
 
-       
-        const user =await  User.findOne({emailId});
         const isMatch = await bcrypt.compare(password, user.password);
          if(!isMatch){
             return res.status(401).json({
@@ -48,10 +53,24 @@ const login  = async(req, res)=>{
         }
         const token = jwt.sign( { id: user._id, emailId: user.emailId }, process.env.JWT_SECRET, { expiresIn: "7d" } );
 
+        try {
+            if (redisClient.status === "ready") {
+                await redisClient.set(`token:${user._id}`, token, "EX", 60 * 60 * 24 * 7);
+            }
+        } catch (redisErr) {
+            console.warn("Redis token save skipped:", redisErr.message);
+        }
+
+        res.cookie("token", token, { httpOnly: true, secure: false, sameSite: "lax", maxAge: 7 * 24 * 60 * 60 * 1000, });
         return res.status(200).json({
             success: true,
             message: "User logged in successfully",
             token,
+            user: {
+                id: user._id,
+                name: user.name,
+                emailId: user.emailId,
+            },
             data: {
                 id: user._id,
                 name: user.name,
@@ -78,6 +97,7 @@ const getMe = async (req, res) => {
 
         return res.status(200).json({
             success: true,
+            user,
             data: user,
         });
     } catch (err) {

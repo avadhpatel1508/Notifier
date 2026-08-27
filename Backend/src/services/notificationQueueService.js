@@ -2,7 +2,6 @@ const notificationQueue = require("../queues/notificationQueue");
 
 const addNotificationJob = async (notificationId) => {
     console.log("Adding Job:", notificationId);
-
     const job = await notificationQueue.add(
         "send-notification",
         { notificationId },

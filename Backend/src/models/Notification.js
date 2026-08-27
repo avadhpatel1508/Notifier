@@ -41,5 +41,6 @@ const notificationSchema = new mongoose.Schema({
     }
 }, { timestamps: true });
 
-const Notification = mongoose.model("Notification", notificationSchema);
-module.exports = Notification;
+module.exports =
+  mongoose.models.Notification ||
+  mongoose.model("Notification", notificationSchema);

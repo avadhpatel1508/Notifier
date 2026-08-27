@@ -3,7 +3,9 @@ import Login from "./pages/Login";
 import Register from "./pages/Register";
 import { useAuth } from "./context/AuthContext";
 import Dashboard from "./pages/Dashboard";
-
+import CreateNotification from "./pages/CreateNotification";
+import Notifications from "./pages/Notifications";
+import Profile from "./pages/Profile";
 function App() {
   const { user, loading } = useAuth();
 
@@ -21,20 +23,14 @@ function App() {
         <>
           <Route path="/login" element={<Login />} />
           <Route path="/register" element={<Register />} />
-          <Route path="/dashboard" element={<Dashboard />} />
           <Route path="*" element={<Navigate to="/login" replace />} />
         </>
       ) : (
         <>
-          {/* Dashboard will come next */}
-          <Route
-            path="/dashboard"
-            element={
-              <div className="flex min-h-screen items-center justify-center text-3xl font-bold">
-                Dashboard
-              </div>
-            }
-          />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/notifications/create" element={<CreateNotification />} />
+          <Route path="/notifications" element={<Notifications />} />
+          <Route path="/profile" element={<Profile />} />
 
           <Route path="*" element={<Navigate to="/dashboard" replace />} />
         </>

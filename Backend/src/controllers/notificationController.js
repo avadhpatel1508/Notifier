@@ -39,6 +39,60 @@ const createNotificaiton = async (req, res) => {
     }
 };
 
+const createBulkNotifications = async (req, res) => {
+    try {
+        const { id } = req.user;
+        const { recipients, channel, title, message } = req.body;
+
+        if (!Array.isArray(recipients) || recipients.length === 0 || !channel || !title || !message) {
+            return res.status(400).json({
+                success: false,
+                message: "Recipients, channel, title, and message are required."
+            });
+        }
+
+        const uniqueRecipients = [...new Set(
+            recipients
+                .filter((recipient) => typeof recipient === "string")
+                .map((recipient) => recipient.trim())
+                .filter(Boolean)
+        )];
+
+        if (uniqueRecipients.length === 0) {
+            return res.status(400).json({
+                success: false,
+                message: "At least one recipient is required."
+            });
+        }
+
+        const notifications = await Notification.insertMany(
+            uniqueRecipients.map((recipient) => ({
+                user: id,
+                recipient,
+                channel,
+                title,
+                message,
+                status: "queued",
+                attempts: 0
+            }))
+        );
+
+        await Promise.all(notifications.map((notification) => addNotificationJob(notification._id)));
+
+        return res.status(201).json({
+            success: true,
+            count: notifications.length,
+            message: `${notifications.length} notification${notifications.length === 1 ? "" : "s"} queued successfully.`,
+            notifications
+        });
+    } catch (err) {
+        return res.status(500).json({
+            success: false,
+            message: err.message
+        });
+    }
+};
+
 
 const ListNotifications = async (req, res) => {
     try {
@@ -166,4 +220,4 @@ const syncCreate = async (req, res) => {
 
 
 
-module.exports = {createNotificaiton, ListNotifications, getNotification, syncCreate};
+module.exports = {createNotificaiton, createBulkNotifications, ListNotifications, getNotification, syncCreate};

@@ -10,7 +10,7 @@ import { useAuth } from "../context/AuthContext";
 
 export default function Login() {
   const navigate = useNavigate();
-  const { loadUser } = useAuth();
+  const { setUser } = useAuth();
 
   const [loading, setLoading] = useState(false);
 
@@ -34,10 +34,10 @@ export default function Login() {
 
       const { data } = await loginUser(formData);
 
-      toast.success(data.message || "Login successful");
+      setUser(data.user ?? data.data);
+      sessionStorage.setItem("notifier_token", data.token);
 
-      // fetch logged-in user
-      await loadUser();
+      toast.success(data.message || "Login successful");
 
       navigate("/dashboard");
     } catch (err) {

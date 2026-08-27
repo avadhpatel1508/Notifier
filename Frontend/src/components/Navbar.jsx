@@ -1,4 +1,5 @@
-import { Bell } from "lucide-react";
+import { Bell, CircleUserRound } from "lucide-react";
+import { Link } from "react-router";
 import { useAuth } from "../context/AuthContext";
 
 export default function Navbar() {
@@ -15,10 +16,13 @@ export default function Navbar() {
 
         <Bell className="text-gray-600" />
 
-        <div className="text-right">
-          <p className="font-semibold">{user?.name}</p>
-          <p className="text-sm text-gray-500">{user?.emailId}</p>
-        </div>
+        <Link to="/profile" title="Open profile" className="flex items-center gap-3 rounded-lg p-1 transition hover:bg-gray-100">
+          <div className="text-right">
+            <p className="font-semibold">{user?.name}</p>
+            <p className="text-sm text-gray-500">{user?.emailId}</p>
+          </div>
+          <CircleUserRound className="text-indigo-600" size={30} />
+        </Link>
 
       </div>
     </header>

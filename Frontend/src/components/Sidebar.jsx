@@ -8,10 +8,10 @@ const links = [
     path: "/dashboard",
   },
   {
-    name: "Create",
-    icon: PlusCircle,
-    path: "/notifications/create",
-  },
+  name: "Create",
+  icon: PlusCircle,
+  path: "/notifications/create",
+},
   {
     name: "Notifications",
     icon: Bell,

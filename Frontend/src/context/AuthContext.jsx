@@ -10,9 +10,7 @@ export const AuthProvider = ({ children }) => {
   const loadUser = async () => {
     try {
       const { data } = await getCurrentUser();
-
-      // adjust this depending on your API response
-      setUser(data.user);
+      setUser(data.user ?? data.data ?? null);
     } catch (err) {
       setUser(null);
     } finally {
