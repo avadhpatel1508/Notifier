@@ -28,17 +28,17 @@ const register = async(req, res)=>{
             },
         });
     } catch (err) {
-        res.status(500).json({ success: false, message: err.message,});
+        console.error('Registration error:', err.message);
+        res.status(500).json({ success: false, message: 'Registration failed'});
     }
 }
 const login  = async(req, res)=>{
     try{
         const {emailId, password}= req.body;
-        const isExist = await User.findOne({emailId});
-        if(!isExist) return res.status(409).json({ success: false, message: "Email not registered"});
+        const user = await User.findOne({emailId});
+        if(!user) return res.status(409).json({ success: false, message: "Email not registered"});
 
        
-        const user =await  User.findOne({emailId});
         const isMatch = await bcrypt.compare(password, user.password);
          if(!isMatch){
             return res.status(401).json({
@@ -61,7 +61,8 @@ const login  = async(req, res)=>{
 
     }
     catch(err){
-        res.status(500).json({success: false, message: err.message});
+        console.error('Login error:', err.message);
+        res.status(500).json({success: false, message: 'Login failed'});
     }
 }
 
@@ -81,9 +82,10 @@ const getMe = async (req, res) => {
             data: user,
         });
     } catch (err) {
+        console.error('Get user error:', err.message);
         return res.status(500).json({
             success: false,
-            message: err.message,
+            message: 'Failed to retrieve user data',
         });
     }
 };
