@@ -15,7 +15,7 @@ const ConsoleProvider = {
         return {
             success: true,
             provider: "console",
-            messageId: notification._id.toString(),
+            messageId: notification._id?.toString() || 'unknown',
         };
     },
 };
