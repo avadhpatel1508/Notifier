@@ -67,6 +67,7 @@ export default function Register() {
             placeholder="John Doe"
             value={formData.name}
             onChange={handleChange}
+            required={true}
           />
 
           <Input
@@ -76,6 +77,7 @@ export default function Register() {
             placeholder="john@example.com"
             value={formData.emailId}
             onChange={handleChange}
+            required={true}
           />
 
           <Input
@@ -85,6 +87,7 @@ export default function Register() {
             placeholder="••••••••"
             value={formData.password}
             onChange={handleChange}
+            required={true}
           />
 
           <Button type="submit" disabled={loading}>
