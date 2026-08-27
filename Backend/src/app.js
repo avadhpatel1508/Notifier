@@ -6,16 +6,16 @@ const cors = require("cors");
 
 app.use(
   cors({
-    origin: "http://localhost:5173",
+    origin: process.env.CORS_ORIGIN || "http://localhost:5173",
     credentials: true,
   })
 );
 // Middlewares
+app.use(express.json());
 app.use((req, res, next) => {
     console.log("Content-Type:", req.headers["content-type"]);
     next();
 });
-app.use(express.json());
 app.use("/api/auth", authRouter);
 app.use("/api/notification", notificationRouter);
 
