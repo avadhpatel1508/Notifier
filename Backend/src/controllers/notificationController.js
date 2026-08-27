@@ -27,7 +27,7 @@ const createNotificaiton = async (req, res) => {
         await addNotificationJob(notification._id);
         return res.status(201).json({
             success: true,
-            message: "Notification created and sent successfully.",
+            message: "Notification created and queued successfully.",
             notification
         });
 
