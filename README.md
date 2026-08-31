@@ -1,446 +1,361 @@
-# Notification Service
+# 🔔 Notifier — Real-Time Asynchronous Notification Engine
 
-A lightweight, asynchronous notification service built with **Node.js**, **Express**, **MongoDB**, **Redis**, and **BullMQ**.
+<div align="center">
 
-The project demonstrates modern backend engineering concepts by decoupling notification delivery from the request-response cycle using a message queue and background workers. It follows a clean, modular architecture that can be extended to support multiple notification channels such as Email, SMS, Push Notifications, and more.
+![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
+![Node.js](https://img.shields.io/badge/Node.js-v18%2B-green.svg)
+![Express](https://img.shields.io/badge/Express-5.x-lightgrey.svg)
+![React](https://img.shields.io/badge/React-19.x-blue.svg)
+![Vite](https://img.shields.io/badge/Vite-8.x-646CFF.svg)
+![TailwindCSS](https://img.shields.io/badge/TailwindCSS-v4-38B2AC.svg)
+![Redis](https://img.shields.io/badge/Redis-BullMQ-DC382D.svg)
+![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248.svg)
 
----
+**A high-performance, asynchronous distributed notification service with an ultra-modern Glassmorphism UI and interactive 3D Flash Cards.**
 
-## Features
+[Key Features](#-key-features) • [Architecture](#-system-architecture) • [Tech Stack](#-tech-stack) • [Quick Start](#-quick-start) • [API Reference](#-api-endpoints) • [Project Structure](#-project-structure)
 
-- JWT Authentication
-- RESTful APIs for notification management
-- Asynchronous notification processing using BullMQ
-- Redis-backed job queue
-- Background worker architecture
-- Notification status tracking
-- Automatic retry mechanism for failed jobs
-- Provider Factory pattern
-- Console notification provider
-- Email notification provider using Nodemailer
-- Extensible provider architecture
-- Layered project structure
-- Centralized error handling
+</div>
 
 ---
 
-## Tech Stack
+## 📖 Overview
 
-- Node.js
-- Express.js
-- MongoDB + Mongoose
-- Redis
-- BullMQ
-- JSON Web Token (JWT)
-- Nodemailer
+**Notifier** is a full-stack, distributed notification platform designed to decouple time-consuming notification delivery (such as SMTP email dispatch and console alerts) from the core API request-response cycle.
 
+By leveraging **Redis** and **BullMQ**, notification payloads are queued instantly and executed concurrently by background worker processes with exponential backoff retries. The frontend is crafted with a **Glassmorphism design system** and **interactive 3D Flash Cards**.
 
 ---
 
-# Architecture
+## ✨ Key Features
+
+### 🚀 Backend & Queue Engine
+- **Asynchronous Message Queue**: Offloads message dispatching using **BullMQ** and **Redis** for instantaneous API response times.
+- **Provider Factory Architecture**: Extensible Open/Closed design pattern enabling seamless addition of new channels (`Email`, `Console`, and future `SMS`, `Slack`, `Push`).
+- **Resilient Retry Mechanism**: Automatic exponential backoff retries with dead-letter and failure logging.
+- **Bulk Notification Support**: Parse and queue multiple recipient messages in parallel.
+- **JWT Authentication & Security**: Secure token-based authorization and route protection.
+- **Real-Time Lifecycle Tracking**: Live notification state machine (`QUEUED` ➔ `PROCESSING` ➔ `SENT` / `FAILED`).
+
+### 💎 Frontend & UI/UX
+- **Glassmorphism Aesthetic**: Multi-layered frosted glass panels (`backdrop-blur-2xl`), luminous borders, glowing neon accents, and ambient animated background orbs.
+- **Interactive 3D Flash Cards**: 3D flip card statistics with front-and-back perspectives, shimmer reflections (`animate-flash-shimmer`), and queue health telemetry.
+- **Live Preview Dispatcher**: Real-time notification preview card rendered as you compose messages and select delivery channels.
+- **Searchable Archive**: Live search and filterable status tabs (`All`, `Sent`, `Queued`, `Processing`, `Failed`).
+
+---
+
+## 🏛️ System Architecture
 
 ```text
-                Client
-                   │
-                   ▼
-        POST /notifications
-                   │
-                   ▼
-      Save Notification (MongoDB)
-          status = QUEUED
-                   │
-                   ▼
-         BullMQ Queue (Redis)
-                   │
-                   ▼
-        Background Worker
-                   │
-                   ▼
-           ProviderFactory
-          ┌────────┴────────┐
-          ▼                 ▼
-  ConsoleProvider     EmailProvider
-          │                 │
-          ▼                 ▼
-   Console Output     SMTP (Nodemailer)
-          │                 │
-          └────────┬────────┘
-                   ▼
-      Update Notification Status
-          SENT / FAILED
+                               ┌────────────────────────────────────────┐
+                               │   Frontend Client (React 19 + Vite)    │
+                               │      Glassmorphic Dashboard & Form     │
+                               └──────────────────┬─────────────────────┘
+                                                  │
+                                       REST API (JWT Auth)
+                                                  │
+                                                  ▼
+                               ┌────────────────────────────────────────┐
+                               │      Express Backend API Server        │
+                               └──────────────────┬─────────────────────┘
+                                                  │
+                      ┌───────────────────────────┴───────────────────────────┐
+                      ▼                                                       ▼
+        ┌───────────────────────────┐                           ┌───────────────────────────┐
+        │  MongoDB Database         │                           │   Redis In-Memory Queue   │
+        │  (Status: QUEUED)         │                           │   (BullMQ Producer)       │
+        └───────────────────────────┘                           └─────────────┬─────────────┘
+                                                                              │
+                                                                       Pulls Job Payload
+                                                                              │
+                                                                              ▼
+                                                                ┌───────────────────────────┐
+                                                                │ Background Worker Process │
+                                                                │ (Status: PROCESSING)      │
+                                                                └─────────────┬─────────────┘
+                                                                              │
+                                                                       ProviderFactory
+                                                                              │
+                                                       ┌──────────────────────┴──────────────────────┐
+                                                       ▼                                             ▼
+                                         ┌───────────────────────────┐                 ┌───────────────────────────┐
+                                         │      Email Provider       │                 │     Console Provider      │
+                                         │     (Nodemailer SMTP)     │                 │      (Standard Out)       │
+                                         └─────────────┬─────────────┘                 └─────────────┬─────────────┘
+                                                       │                                             │
+                                                       └──────────────────────┬──────────────────────┘
+                                                                              │
+                                                                   Updates Job Outcome
+                                                                              ▼
+                                                                ┌───────────────────────────┐
+                                                                │  MongoDB Status Update    │
+                                                                │  (SENT or FAILED + Retry) │
+                                                                └───────────────────────────┘
 ```
 
 ---
 
-# Project Structure
+## 🔄 Notification Lifecycle State Machine
 
 ```text
-notification-service
+               ┌──────────┐
+               │  QUEUED  │ (Job saved to MongoDB & enqueued to BullMQ)
+               └────┬─────┘
+                    │ Worker picks up job
+                    ▼
+             ┌──────────────┐
+             │  PROCESSING  │ (Provider attempting delivery)
+             └──────┬───────┘
+                    │
+          ┌─────────┴─────────┐
+          │ (Success)         │ (Error / Exception)
+          ▼                   ▼
+    ┌──────────┐        ┌──────────┐
+    │   SENT   │        │  FAILED  │
+    └──────────┘        └────┬─────┘
+                             │
+                      Attempts < Max ?
+                      ┌──────┴──────┐
+                      ▼             ▼
+                 [Auto Retry]   [Dead Letter / Logged]
+```
+
+---
+
+## 🛠️ Tech Stack
+
+### Frontend
+- **Framework**: React 19, Vite
+- **Styling**: Tailwind CSS v4, Vanilla CSS Design Tokens
+- **Icons**: Lucide React
+- **Routing & Feedback**: React Router v7, React Hot Toast
+- **HTTP Client**: Axios
+
+### Backend & Database
+- **Runtime**: Node.js, Express.js (v5)
+- **Database**: MongoDB with Mongoose ODM
+- **Queue & Cache**: Redis, BullMQ, ioredis
+- **Mail Delivery**: Nodemailer (SMTP)
+- **Security & Validation**: JSON Web Token (JWT), bcryptjs, validator
+
+---
+
+## 📁 Project Structure
+
+```text
+Notifier/
+├── Backend/
+│   ├── src/
+│   │   ├── config/             # DB, Redis, and Mail configurations
+│   │   │   ├── db.js
+│   │   │   ├── mail.js
+│   │   │   └── redis.js
+│   │   ├── controllers/        # Request handlers (Auth, Dashboard, Notifications)
+│   │   │   ├── authController.js
+│   │   │   ├── dashboardController.js
+│   │   │   └── notificationController.js
+│   │   ├── middleware/         # JWT authentication & route guards
+│   │   │   └── userMiddleware.js
+│   │   ├── models/             # Mongoose schemas (User, Notification)
+│   │   │   ├── Notification.js
+│   │   │   └── User.js
+│   │   ├── providers/          # Notification Strategy / Factory Pattern
+│   │   │   ├── ConsoleProvider.js
+│   │   │   ├── EmailProvider.js
+│   │   │   └── ProviderFactory.js
+│   │   ├── queues/             # BullMQ queue instantiation
+│   │   │   └── notificationQueue.js
+│   │   ├── router/             # Express API routes
+│   │   │   ├── dashboardRoute.js
+│   │   │   ├── notificationRouter.js
+│   │   │   └── userAuth.js
+│   │   ├── services/           # Queue distribution services
+│   │   │   └── notificationQueueService.js
+│   │   ├── utils/              # Validation helpers
+│   │   │   └── validate.js
+│   │   ├── workers/            # BullMQ background consumer worker
+│   │   │   └── notificationWorker.js
+│   │   └── app.js              # Express app definition & middleware
+│   ├── .env.example            # Environment variables template
+│   ├── package.json
+│   └── server.js               # API Server entrypoint
 │
-├── src
-│   ├── config
-│   │   ├── db.js
-│   │   └── redis.js
-│   │
-│   ├── controllers
-│   │   ├── authController.js
-│   │   └── notificationController.js
-│   │
-│   ├── middleware
-│   │   ├── authMiddleware.js
-│   │   └── errorMiddleware.js
-│   │
-│   ├── models
-│   │   ├── User.js
-│   │   └── Notification.js
-│   │
-│   ├── providers
-│   │   ├── ConsoleProvider.js
-│   │   ├── EmailProvider.js
-│   │   └── ProviderFactory.js
-│   │
-│   ├── queues
-│   │   └── notificationQueue.js
-│   │
-│   ├── routes
-│   │   ├── authRoutes.js
-│   │   └── notificationRoutes.js
-│   │
-│   ├── services
-│   │   └── notificationService.js
-│   │
-│   ├── workers
-│   │   └── notificationWorker.js
-│   │
-│   ├── utils
-│   │   └── validator.js
-│   │
-│   └── app.js
+├── Frontend/
+│   ├── src/
+│   │   ├── api/                # Axios API service clients
+│   │   │   ├── authApi.js
+│   │   │   ├── axios.js
+│   │   │   ├── dashboardApi.js
+│   │   │   └── notificationApi.js
+│   │   ├── components/         # Glassmorphic UI components
+│   │   │   ├── Button.jsx
+│   │   │   ├── DashboardLayout.jsx
+│   │   │   ├── Input.jsx
+│   │   │   ├── Navbar.jsx
+│   │   │   ├── NotificationList.jsx
+│   │   │   ├── Sidebar.jsx
+│   │   │   └── StatCard.jsx    # Interactive 3D Flash Card
+│   │   ├── context/            # Auth context provider
+│   │   │   └── AuthContext.jsx
+│   │   ├── pages/              # Application views
+│   │   │   ├── CreateNotification.jsx
+│   │   │   ├── Dashboard.jsx
+│   │   │   ├── Login.jsx
+│   │   │   ├── Notifications.jsx
+│   │   │   ├── Profile.jsx
+│   │   │   └── Register.jsx
+│   │   ├── App.jsx             # Router navigation & protected routes
+│   │   ├── index.css           # Glassmorphic tokens & 3D keyframe styles
+│   │   └── main.jsx            # React root mount & Toast config
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.js
 │
-├── server.js
-├── package.json
-├── .env.example
+├── .gitignore
+├── LICENSE
 └── README.md
 ```
 
 ---
 
-# How It Works
+## ⚡ Quick Start
 
-1. The client sends a request to create a notification.
-2. The API validates the request.
-3. A notification document is stored in MongoDB with the status **QUEUED**.
-4. A BullMQ job containing the notification ID is pushed to Redis.
-5. The background worker consumes jobs from the queue.
-6. The worker retrieves the notification from MongoDB.
-7. `ProviderFactory` selects the appropriate provider based on the notification channel.
-8. The provider attempts to deliver the notification.
-9. If delivery succeeds, the notification status becomes **SENT**.
-10. If delivery fails, BullMQ retries the job automatically.
-11. After all retry attempts are exhausted, the notification status becomes **FAILED**.
+### 1. Prerequisites
+- **Node.js** (v18 or higher)
+- **MongoDB** (Local or MongoDB Atlas)
+- **Redis** (Local instance, Docker, or Redis Cloud)
 
----
-
-# Notification Lifecycle
-
-```text
-                QUEUED
-                   │
-                   ▼
-             PROCESSING
-                   │
-         ┌─────────┴─────────┐
-         │                   │
-         ▼                   ▼
-       SENT              FAILED
-                             ▲
-                             │
-                      Automatic Retry
-```
-
----
-
-# API Endpoints
-
-## Authentication
-
-| Method | Endpoint | Description |
-|---------|----------|-------------|
-| POST | `/api/auth/register` | Register a new user |
-| POST | `/api/auth/login` | Login and receive JWT |
-| GET | `/api/auth/me` | Get authenticated user |
-
----
-
-## Notifications
-
-| Method | Endpoint | Description |
-|---------|----------|-------------|
-| POST | `/api/notifications` | Create a notification |
-| GET | `/api/notifications` | Get all notifications |
-| GET | `/api/notifications/:id` | Get notification by ID |
-
----
-
-# Notification Model
-
-```text
-Notification
-
-_id
-recipient
-channel
-title
-message
-status
-attempts
-createdAt
-updatedAt
-```
-
----
-
-# Supported Channels
-
-| Channel | Provider | Status |
-|----------|----------|--------|
-| console | ConsoleProvider | ✅ Implemented |
-| email | EmailProvider (Nodemailer) | ✅ Implemented |
-| sms | SMSProvider | 🚧 Planned |
-| push | PushProvider | 🚧 Planned |
-
----
-
-# Running the Project
-
-## Clone Repository
-
+### 2. Clone the Repository
 ```bash
 git clone https://github.com/avadhpatel1508/Notifier.git
+cd Notifier
 ```
 
 ---
 
-## Install Dependencies
+### 3. Backend Setup
 
-```bash
-npm install
-```
+1. Navigate to the backend directory and install dependencies:
+   ```bash
+   cd Backend
+   npm install
+   ```
 
----
+2. Create a `.env` file based on `.env.example`:
+   ```bash
+   cp .env.example .env
+   ```
 
-## Configure Environment
+3. Configure your environment variables in `Backend/.env`:
+   ```env
+   PORT=3000
+   MONGO_URL=mongodb://localhost:27017/Notifier
+   JWT_SECRET=your_jwt_secret_key
 
-Create a `.env` file.
+   # Redis Configuration
+   REDIS_HOST=localhost
+   REDIS_PORT=6379
+   REDIS_PASS=
 
-```env
-PORT=3000
+   # Email (SMTP) Configuration
+   EMAIL_HOST=smtp.gmail.com
+   EMAIL_PORT=587
+   EMAIL_USER=your_email@gmail.com
+   EMAIL_PASS=your_app_password
+   EMAIL_FROM="Notifier <your_email@gmail.com>"
+   ```
 
-MONGO_URI=
+4. Start the Backend API Server:
+   ```bash
+   npm run dev
+   ```
 
-JWT_SECRET=
-
-REDIS_HOST=localhost
-REDIS_PORT=6379
-
-EMAIL_USER=
-EMAIL_PASS=
-EMAIL_PORT=
-EMAIL_HOST=
-EMAIL_FROM=
-
-REDIS_PASS=
-REDIS_HOST=
-REDIS_PORT=
-```
-
----
-
-## Start Redis
-
-If Redis is installed locally:
-
-```bash
-redis-server
-```
-
-Or using Docker:
-
-```bash
-docker run -d -p 6379:6379 redis
-```
+5. In a separate terminal, start the Background Notification Worker:
+   ```bash
+   cd Backend
+   npm run worker
+   ```
 
 ---
 
-## Start API Server
+### 4. Frontend Setup
 
-```bash
-npm run dev
-```
+1. Navigate to the frontend directory and install dependencies:
+   ```bash
+   cd Frontend
+   npm install
+   ```
 
----
+2. Start the Vite development server:
+   ```bash
+   npm run dev
+   ```
 
-## Start Background Worker
-
-```bash
-npm run worker
-```
-
----
-
-# Design Decisions
-
-## Why Background Workers?
-
-Sending emails or other notifications can take several seconds.
-
-Instead of making users wait for the notification to be delivered, the API immediately stores the notification and queues the job. The background worker processes it independently, keeping the API fast and responsive.
+3. Open your browser at `http://localhost:5173`.
 
 ---
 
-## Why BullMQ?
+## 📡 API Endpoints
 
-BullMQ provides:
+### 🔐 Authentication (`/api/auth`)
+| Method | Endpoint | Access | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/auth/register` | Public | Register a new user account |
+| `POST` | `/api/auth/login` | Public | Authenticate user & return JWT token |
+| `GET` | `/api/auth/me` | Protected | Fetch current authenticated user profile |
+| `POST` | `/api/auth/logout` | Protected | Clear session / cookie |
 
-- Reliable job queues
-- Automatic retries
-- Delayed jobs
-- Scalable worker processes
-- Redis-backed persistence
+### 📨 Notifications (`/api/notifications`)
+| Method | Endpoint | Access | Description |
+| :--- | :--- | :--- | :--- |
+| `POST` | `/api/notifications` | Protected | Create and enqueue a single notification |
+| `POST` | `/api/notifications/bulk`| Protected | Create and enqueue bulk notifications to multiple recipients |
+| `GET` | `/api/notifications` | Protected | Retrieve all notifications for the authenticated user |
+| `GET` | `/api/notifications/:id`| Protected | Retrieve detailed notification payload and status by ID |
 
-This makes it suitable for production-ready asynchronous processing.
-
----
-
-## Provider Factory Pattern
-
-The worker never communicates directly with notification providers.
-
-Instead, it delegates notification delivery to **ProviderFactory**, which selects the correct provider according to the notification channel.
-
-Current providers:
-
-- ConsoleProvider
-- EmailProvider
-
-Future providers can be added without modifying the worker.
-
-Examples:
-
-```
-SMSProvider
-
-PushProvider
-
-WhatsAppProvider
-
-SlackProvider
-```
-
-This follows the **Open/Closed Principle**, allowing the system to grow without changing existing business logic.
+### 📊 Dashboard & Metrics (`/api/dashboard`)
+| Method | Endpoint | Access | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/dashboard` | Protected | Retrieve queue statistics, volume counts, and recent logs |
 
 ---
 
-## Retry Strategy
+## 🧩 Adding New Notification Channels
 
-BullMQ automatically retries failed jobs.
+The service implements the **Provider Factory Pattern**. To add a new notification channel (e.g. `SMS` or `Slack`):
 
-Typical flow:
+1. **Create the Provider Class** under `Backend/src/providers/SMSProvider.js`:
+   ```javascript
+   class SMSProvider {
+     async send({ recipient, message }) {
+       // Integration with Twilio / AWS SNS / etc.
+       return { success: true };
+     }
+   }
+   module.exports = SMSProvider;
+   ```
 
-```text
-Attempt 1
-      │
-      ▼
- Failed
-      │
- Retry
-      ▼
-Attempt 2
-      │
-      ▼
- Failed
-      │
- Retry
-      ▼
-Attempt 3
-      │
-      ▼
-FAILED
-```
+2. **Register the Provider** in `Backend/src/providers/ProviderFactory.js`:
+   ```javascript
+   const SMSProvider = require("./SMSProvider");
 
-Retry attempts are tracked in the `attempts` field of the notification document.
+   class ProviderFactory {
+     static getProvider(channel) {
+       switch (channel) {
+         case "email": return new EmailProvider();
+         case "console": return new ConsoleProvider();
+         case "sms": return new SMSProvider();
+         default: throw new Error(`Unsupported channel: ${channel}`);
+       }
+     }
+   }
+   ```
 
----
-
-# Future Improvements
-
-- SMS notification provider
-- Push notification provider
-- Scheduled notifications
-- Notification templates
-- WebSocket status updates
-- Dead Letter Queue (DLQ)
-- Notification analytics dashboard
-- Rate limiting
-- Notification priority queues
-- Bulk notifications
-- Admin dashboard
-- Docker Compose setup
-- Kubernetes deployment
+3. The BullMQ worker and queue handle execution without any changes to the core queue engine.
 
 ---
 
-# Learning Outcomes
+## 📄 License
 
-This project demonstrates practical backend engineering concepts including:
-
-- REST API development
-- JWT Authentication
-- Clean Architecture
-- Layered Project Structure
-- Queue-Based Communication
-- Background Workers
-- Redis Integration
-- BullMQ Job Processing
-- Provider Factory Pattern
-- Retry Mechanisms
-- MongoDB Data Modeling
-- Asynchronous Processing
-- Error Handling
-- Extensible Software Design
-
----
-
-# Possible Enhancements
-
-The current architecture allows new providers to be integrated with minimal effort.
-
-```
-Client
-   │
-   ▼
-API
-   │
-   ▼
-Queue
-   │
-   ▼
-Worker
-   │
-   ▼
-ProviderFactory
-      │
- ┌────┼──────┐
- ▼           ▼
-Email       SMS          
-```
-
-No changes are required in the worker logic when introducing a new provider.
-
----
-
-# License
-
-This project is licensed under the **MIT License**.
-
-Feel free to use, modify, and extend this project for learning or production use.
+Distributed under the **MIT License**. See `LICENSE` for more information.

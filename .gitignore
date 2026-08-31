@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+Backend/node_modules/
+Frontend/node_modules/
+
+# Environment Variables
+.env
+Backend/.env
+Frontend/.env
+*.env.local
+
+# Build Outputs
+dist/
+Frontend/dist/
+
+# Logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# OS & Editor
+.DS_Store
+.vscode/
+.idea/
+Thumbs.db
