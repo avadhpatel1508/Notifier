@@ -3,46 +3,43 @@ require("dotenv").config({ path: path.join(__dirname, "../../.env") });
 
 const db = require("../config/db");
 
-;(async () => {
+(async () => {
     await db();
 
     const { Worker } = require("bullmq");
     const connection = require("../config/redis");
     const Notification = require("../models/Notification");
-    const ProviderFactory = require('../providers/ProviderFactory');
-
+    const ProviderFactory = require("../providers/ProviderFactory");
 
     const worker = new Worker(
         "notificationQueue",
         async (job) => {
-            console.log("Job Received:", job.data);
-
-            const notification = await Notification.findById(
-                job.data.notificationId
-            );
+            const notification = await Notification.findById(job.data.notificationId);
 
             if (!notification) {
                 throw new Error("Invalid notification");
             }
 
-            try {
-                notification.attempts += 1;
-                notification.status = "processing";
-                await notification.save();
+            if (notification.status === "sent") {
+                return;
+            }
 
+            const attempt = job.attemptsMade + 1;
+            notification.attempts = Math.max(notification.attempts ?? 0, attempt);
+            notification.status = "processing";
+            await notification.save();
+
+            try {
                 const provider = ProviderFactory.getProvider(notification.channel);
                 await provider.send(notification);
-
-                notification.status = "sent";
+            } catch (error) {
+                notification.status = attempt < (job.opts.attempts ?? 1) ? "queued" : "failed";
                 await notification.save();
-
-                console.log(`Notification ${notification._id} sent`);
-            } catch (err) {
-                notification.attempts += 1;
-                await notification.save();
-                console.log(job.attemptsMade);
-                throw err;
+                throw error;
             }
+
+            notification.status = "sent";
+            await notification.save();
         },
         { connection }
     );
@@ -51,9 +48,11 @@ const db = require("../config/db");
         console.log(`Job ${job.id} completed`);
     });
 
-    worker.on("failed", (job, err) => {
-        console.log( `Job ${job.id} failed (${job.attemptsMade}/${job.opts.attempts}): ${err.message}`);
+    worker.on("failed", (job, error) => {
+        console.error(`Job ${job?.id ?? "unknown"} failed:`, error.message);
     });
 
-   
+    worker.on("error", (error) => {
+        console.error("Notification worker error:", error.message);
+    });
 })();

@@ -1,8 +1,7 @@
 const notificationQueue = require("../queues/notificationQueue");
 
-const addNotificationJob = async (notificationId) => {
-    console.log("Adding Job:", notificationId);
-    const job = await notificationQueue.add(
+const addNotificationJob = (notificationId) => {
+    return notificationQueue.add(
         "send-notification",
         { notificationId },
         {
@@ -15,10 +14,6 @@ const addNotificationJob = async (notificationId) => {
             removeOnFail: false,
         }
     );
-
-    console.log("Job Created:", job.id);
-    const counts = await notificationQueue.getJobCounts();
-    console.log(counts);
 };
 
 module.exports = { addNotificationJob };

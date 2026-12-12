@@ -11,7 +11,7 @@
 ![Redis](https://img.shields.io/badge/Redis-BullMQ-DC382D.svg)
 ![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248.svg)
 
-**A high-performance, asynchronous distributed notification service with an ultra-modern Glassmorphism UI and interactive 3D Flash Cards.**
+**An asynchronous notification service for email and console delivery.**
 
 [Key Features](#-key-features) • [Architecture](#-system-architecture) • [Tech Stack](#-tech-stack) • [Quick Start](#-quick-start) • [API Reference](#-api-endpoints) • [Project Structure](#-project-structure)
 
@@ -23,7 +23,7 @@
 
 **Notifier** is a full-stack, distributed notification platform designed to decouple time-consuming notification delivery (such as SMTP email dispatch and console alerts) from the core API request-response cycle.
 
-By leveraging **Redis** and **BullMQ**, notification payloads are queued instantly and executed concurrently by background worker processes with exponential backoff retries. The frontend is crafted with a **Glassmorphism design system** and **interactive 3D Flash Cards**.
+By leveraging **Redis** and **BullMQ**, notification payloads are queued instantly and executed concurrently by background worker processes with exponential backoff retries.
 
 ---
 
@@ -38,8 +38,6 @@ By leveraging **Redis** and **BullMQ**, notification payloads are queued instant
 - **Real-Time Lifecycle Tracking**: Live notification state machine (`QUEUED` ➔ `PROCESSING` ➔ `SENT` / `FAILED`).
 
 ### 💎 Frontend & UI/UX
-- **Glassmorphism Aesthetic**: Multi-layered frosted glass panels (`backdrop-blur-2xl`), luminous borders, glowing neon accents, and ambient animated background orbs.
-- **Interactive 3D Flash Cards**: 3D flip card statistics with front-and-back perspectives, shimmer reflections (`animate-flash-shimmer`), and queue health telemetry.
 - **Live Preview Dispatcher**: Real-time notification preview card rendered as you compose messages and select delivery channels.
 - **Searchable Archive**: Live search and filterable status tabs (`All`, `Sent`, `Queued`, `Processing`, `Failed`).
 
@@ -188,14 +186,12 @@ Notifier/
 │   │   │   ├── axios.js
 │   │   │   ├── dashboardApi.js
 │   │   │   └── notificationApi.js
-│   │   ├── components/         # Glassmorphic UI components
+│   │   ├── components/         # Shared UI components
 │   │   │   ├── Button.jsx
 │   │   │   ├── DashboardLayout.jsx
-│   │   │   ├── Input.jsx
 │   │   │   ├── Navbar.jsx
 │   │   │   ├── NotificationList.jsx
-│   │   │   ├── Sidebar.jsx
-│   │   │   └── StatCard.jsx    # Interactive 3D Flash Card
+│   │   │   └── Sidebar.jsx
 │   │   ├── context/            # Auth context provider
 │   │   │   └── AuthContext.jsx
 │   │   ├── pages/              # Application views
@@ -304,7 +300,7 @@ cd Notifier
 | `POST` | `/api/auth/register` | Public | Register a new user account |
 | `POST` | `/api/auth/login` | Public | Authenticate user & return JWT token |
 | `GET` | `/api/auth/me` | Protected | Fetch current authenticated user profile |
-| `POST` | `/api/auth/logout` | Protected | Clear session / cookie |
+| `POST` | `/api/auth/logout` | Public | Clear the browser’s login cookie |
 
 ### 📨 Notifications (`/api/notifications`)
 | Method | Endpoint | Access | Description |

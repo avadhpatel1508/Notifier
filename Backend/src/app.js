@@ -16,10 +16,6 @@ app.use(
 // Middlewares
 
 app.use(cookieParser());
-app.use((req, res, next) => {
-    console.log("Content-Type:", req.headers["content-type"]);
-    next();
-});
 app.use(express.json());
 app.use("/api/auth", authRouter);
 app.use("/api/dashboard" ,dashBoardRouter);

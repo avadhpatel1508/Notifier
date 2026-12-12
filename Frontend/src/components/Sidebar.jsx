@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { Bell, LayoutDashboard, LogOut, Plus, UserRound } from "lucide-react";
 import { NavLink, useNavigate } from "react-router";
 import toast from "react-hot-toast";
+import { logoutUser } from "../api/authApi";
 import { useAuth } from "../context/AuthContext";
 
 const links = [
@@ -14,11 +16,21 @@ export default function Sidebar() {
   const { setUser } = useAuth();
   const navigate = useNavigate();
 
-  function handleLogout() {
-    sessionStorage.removeItem("notifier_token");
-    setUser(null);
-    toast.success("Signed out");
-    navigate("/login");
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleLogout() {
+    setSigningOut(true);
+    try {
+      await logoutUser();
+      sessionStorage.removeItem("notifier_token");
+      setUser(null);
+      toast.success("Signed out");
+      navigate("/login", { replace: true });
+    } catch {
+      toast.error("Couldn’t sign out. Please try again.");
+    } finally {
+      setSigningOut(false);
+    }
   }
 
   return (
@@ -37,9 +49,9 @@ export default function Sidebar() {
         ))}
       </nav>
 
-      <button type="button" className="workspace-nav-link workspace-signout" onClick={handleLogout}>
+      <button type="button" className="workspace-nav-link workspace-signout" onClick={handleLogout} disabled={signingOut}>
         <LogOut size={17} aria-hidden="true" />
-        <span>Sign out</span>
+        <span>{signingOut ? "Signing out…" : "Sign out"}</span>
       </button>
     </aside>
   );

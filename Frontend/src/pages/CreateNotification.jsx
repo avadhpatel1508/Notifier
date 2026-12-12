@@ -5,14 +5,12 @@ import {
   Mail, 
   Terminal, 
   Send, 
-  Sparkles, 
   Users, 
   Type, 
   MessageSquareText, 
   Eye, 
   Clock,
-  CheckCircle,
-  HelpCircle
+  CheckCircle
 } from "lucide-react";
 
 import DashboardLayout from "../components/DashboardLayout";
@@ -95,9 +93,6 @@ export default function CreateNotification() {
             <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-transparent">
               Dispatch Notification
             </h1>
-            <span className="flex items-center gap-1 text-xs font-semibold px-2.5 py-0.5 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-              <Sparkles size={12} className="text-indigo-400" /> Multi-Channel
-            </span>
           </div>
           <p className="mt-1 text-sm text-slate-400">
             Enqueue single or bulk messages with real-time worker distribution.
@@ -221,17 +216,14 @@ export default function CreateNotification() {
             </Button>
           </form>
 
-          {/* Right Column: Live Flash Preview Card */}
+          {/* Right Column: Message preview Card */}
           <div className="lg:col-span-5 space-y-6">
-            <div className="glass-card rounded-2xl p-6 border border-indigo-500/30 shadow-2xl relative overflow-hidden animate-flash-shimmer">
+            <div className="glass-card rounded-2xl p-6 border border-indigo-500/30 shadow-2xl">
               <div className="flex items-center justify-between pb-4 border-b border-white/10">
                 <div className="flex items-center gap-2 text-indigo-400 text-xs font-bold uppercase tracking-wider">
                   <Eye size={15} />
-                  <span>Live Flash Preview</span>
+                  <span>Message preview</span>
                 </div>
-                <span className="text-[11px] font-semibold text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded-full border border-emerald-500/20">
-                  Ready to queue
-                </span>
               </div>
 
               {/* Card Preview Body */}
@@ -251,9 +243,6 @@ export default function CreateNotification() {
                         </p>
                       </div>
                     </div>
-                    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                      queued
-                    </span>
                   </div>
 
                   <div className="mt-3 pt-3 border-t border-white/5 text-xs text-slate-400">
@@ -286,17 +275,6 @@ export default function CreateNotification() {
                   </div>
                 </div>
               </div>
-            </div>
-
-            {/* Quick Tips Box */}
-            <div className="rounded-2xl p-5 glass-panel border border-white/10 text-xs text-slate-400 space-y-2">
-              <div className="flex items-center gap-2 text-slate-200 font-semibold">
-                <HelpCircle size={15} className="text-indigo-400" />
-                <span>Tips for Bulk Notifications</span>
-              </div>
-              <p>
-                Each recipient will receive an isolated BullMQ queue job. Even if one email fails due to invalid syntax, other recipients will process smoothly.
-              </p>
             </div>
           </div>
         </div>

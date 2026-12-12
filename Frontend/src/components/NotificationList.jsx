@@ -9,7 +9,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
 });
 
 function NotificationRow({ notification }) {
-  const { channel, status, title, recipient, createdAt, message, retryCount, _id } = notification;
+  const { channel, status, title, recipient, createdAt, message, attempts, retryCount, _id } = notification;
   const ChannelIcon = channel === "email" ? Mail : Terminal;
   const date = createdAt && new Date(createdAt);
   const formattedDate = date && Number.isFinite(date.getTime()) ? dateFormat.format(date) : null;
@@ -43,7 +43,8 @@ function NotificationRow({ notification }) {
           <div className="notification-metadata">
             {formattedDate && <time className="notification-payload-date" dateTime={date.toISOString()}>{formattedDate}</time>}
             {channel && <span className="capitalize">{channel}</span>}
-            {retryCount > 0 && <span>Retries: {retryCount}</span>}
+            {attempts > 0 && <span>Attempts: {attempts}</span>}
+            {attempts == null && retryCount > 0 && <span>Retries: {retryCount}</span>}
             {_id && <code>{_id}</code>}
             {recipient && (
               <button type="button" className="ui-text-link" onClick={copyRecipient}>
