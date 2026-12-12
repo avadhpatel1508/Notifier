@@ -17,6 +17,10 @@ app.use(
 
 app.use(cookieParser());
 app.use(express.json());
+app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+});
 app.use("/api/auth", authRouter);
 app.use("/api/dashboard" ,dashBoardRouter);
 app.use("/api/notification", notificationRouter);

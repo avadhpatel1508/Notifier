@@ -17,7 +17,6 @@ export default function AuthProvider({ children }) {
       .catch((error) => {
         if (!active) return;
         if ([401, 404].includes(error.response?.status)) {
-          sessionStorage.removeItem("notifier_token");
           setUser(null);
         } else {
           setSessionError(true);

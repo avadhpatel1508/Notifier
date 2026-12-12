@@ -30,7 +30,6 @@ export default function Login() {
       const { data } = await loginUser(formData);
 
       setUser(data.user ?? data.data);
-      sessionStorage.setItem("notifier_token", data.token);
 
       toast.success(data.message || "Login successful!");
       navigate("/dashboard");

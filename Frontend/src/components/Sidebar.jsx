@@ -22,7 +22,6 @@ export default function Sidebar() {
     setSigningOut(true);
     try {
       await logoutUser();
-      sessionStorage.removeItem("notifier_token");
       setUser(null);
       toast.success("Signed out");
       navigate("/login", { replace: true });

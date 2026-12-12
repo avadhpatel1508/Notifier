@@ -287,7 +287,7 @@ cd Notifier
    npm install
    ```
 
-2. Copy `.env.example` to `.env` and set `VITE_API_BASE_URL` to the public API address. The default example is `http://localhost:3000/api`. Set `FRONTEND_ORIGIN` in `Backend/.env` to match the URL where the frontend runs.
+2. Copy `.env.example` to `.env` and set `VITE_API_BASE_URL` to the public API address. The default example is `http://localhost:3000/api`. Set `FRONTEND_ORIGIN` in `Backend/.env` to match the URL where the frontend runs. Vite and Vercel use the API URL as the upstream for same-origin `/api` requests. Set the HTTPS API URL in Vercel’s production environment and `COOKIE_SECURE=true` on the deployed backend. Sign-in uses the backend’s seven-day HttpOnly cookie.
 
    Git ignores the local env files. Commit the examples using placeholders. Vite includes `VITE_` values in the browser bundle, so keep credentials in the backend environment.
 
