@@ -5,7 +5,7 @@ const User = require('../models/User');
 const validate = require('../utils/validate');
 const redisClient  = require("../config/redis");
 
-const tokenCookieOptions = { httpOnly: true, secure: false, sameSite: "lax", path: "/" };
+const tokenCookieOptions = { httpOnly: true, secure: process.env.COOKIE_SECURE === "true", sameSite: "lax", path: "/" };
 
 const register = async(req, res)=>{
     try {

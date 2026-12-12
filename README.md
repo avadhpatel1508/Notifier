@@ -243,13 +243,17 @@ cd Notifier
    cp .env.example .env
    ```
 
-3. Configure your environment variables in `Backend/.env`:
+3. Configure `Backend/.env` with the backend settings and credentials. Keep the MongoDB, Redis, JWT, and SMTP credentials in this file or in your deployment's environment variables.
    ```env
    PORT=3000
+   FRONTEND_ORIGIN=http://localhost:5173
+   RUN_NOTIFICATION_WORKER=true
    MONGO_URL=mongodb://localhost:27017/Notifier
    JWT_SECRET=your_jwt_secret_key
+   COOKIE_SECURE=false
 
    # Redis Configuration
+   REDIS_URL=
    REDIS_HOST=localhost
    REDIS_PORT=6379
    REDIS_PASS=
@@ -279,12 +283,16 @@ cd Notifier
    npm install
    ```
 
-2. Start the Vite development server:
+2. Copy `.env.example` to `.env` and set `VITE_API_BASE_URL` to the public API address. The default example is `http://localhost:3000/api`. Set `FRONTEND_ORIGIN` in `Backend/.env` to match the URL where the frontend runs.
+
+   Git ignores the local env files. Commit the examples using placeholders. Vite includes `VITE_` values in the browser bundle, so keep credentials in the backend environment.
+
+3. Start the Vite development server:
    ```bash
    npm run dev
    ```
 
-3. Open your browser at `http://localhost:5173`.
+4. Open your browser at `http://localhost:5173`.
 
 ---
 

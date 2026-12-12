@@ -3,11 +3,12 @@ node_modules/
 Backend/node_modules/
 Frontend/node_modules/
 
-# Environment Variables
+# Local environment files
 .env
-Backend/.env
-Frontend/.env
-*.env.local
+.env.*
+*.env
+*.env.*
+!.env.example
 
 # Build Outputs
 dist/
