@@ -20,6 +20,8 @@ import { createBulkNotifications } from "../api/notificationApi";
 export default function CreateNotification() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
+  const [scheduleDelivery, setScheduleDelivery] = useState(false);
+  const [deliveryTime, setDeliveryTime] = useState("");
 
   const [formData, setFormData] = useState({
     recipient: "",
@@ -55,6 +57,22 @@ export default function CreateNotification() {
       return;
     }
 
+    let scheduledFor;
+    if (scheduleDelivery) {
+      const chosenTime = new Date(deliveryTime);
+      if (!Number.isFinite(chosenTime.getTime()) || chosenTime.getTime() <= Date.now()) {
+        toast.error("Choose a future delivery date and time.");
+        return;
+      }
+
+      const localTime = new Date(chosenTime.getTime() - chosenTime.getTimezoneOffset() * 60_000);
+      if (localTime.toISOString().slice(0, 16) !== deliveryTime) {
+        toast.error("Choose a time that exists in your timezone.");
+        return;
+      }
+      scheduledFor = chosenTime.toISOString();
+    }
+
     try {
       setLoading(true);
 
@@ -63,6 +81,7 @@ export default function CreateNotification() {
         channel: formData.channel,
         title: formData.title,
         message: formData.message,
+        scheduledFor,
       });
 
       toast.success(data?.message || `Queued ${parsedRecipients.length} notification(s) successfully!`);
@@ -74,7 +93,7 @@ export default function CreateNotification() {
         message: "",
       });
 
-      navigate("/dashboard");
+      navigate(scheduleDelivery ? "/notifications?status=scheduled" : "/dashboard");
     } catch (err) {
       toast.error(
         err.response?.data?.message || "Failed to create and queue notifications."
@@ -205,6 +224,37 @@ export default function CreateNotification() {
               </div>
             </div>
 
+            <fieldset className="space-y-2.5">
+              <legend className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-300">
+                Delivery time
+              </legend>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="radio" name="deliveryTiming" checked={!scheduleDelivery} onChange={() => setScheduleDelivery(false)} />
+                Send now
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="radio" name="deliveryTiming" checked={scheduleDelivery} onChange={() => setScheduleDelivery(true)} />
+                Schedule for later
+              </label>
+              {scheduleDelivery && (
+                <div>
+                  <label htmlFor="delivery-time" className="mb-1.5 block text-sm">Delivery date and time</label>
+                  <input
+                    id="delivery-time"
+                    type="datetime-local"
+                    value={deliveryTime}
+                    onChange={(event) => setDeliveryTime(event.target.value)}
+                    className="glass-input w-full rounded-xl px-4 py-3 text-sm"
+                    aria-describedby="delivery-timezone"
+                    required
+                  />
+                  <p id="delivery-timezone" className="mt-1.5 text-xs text-slate-400">
+                    Timezone: {Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}
+                  </p>
+                </div>
+              )}
+            </fieldset>
+
             {/* Submit Button */}
             <Button
               type="submit"
@@ -212,7 +262,7 @@ export default function CreateNotification() {
               icon={Send}
               className="py-3.5 text-base"
             >
-              Enqueue & Dispatch
+              {scheduleDelivery ? "Schedule notification" : "Queue notification"}
             </Button>
           </form>
 

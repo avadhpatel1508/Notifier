@@ -1,6 +1,40 @@
 const Notification = require("../models/Notification");
-const { addNotificationJob } = require("../services/notificationQueueService");
+const { isObjectIdOrHexString } = require("mongoose");
+const { isISO8601 } = require("validator");
+const { addNotificationJob, addScheduledNotificationJobs } = require("../services/notificationQueueService");
 const transporter = require("../config/mail"); 
+
+function parseSchedule(value) {
+    if (value === undefined) return undefined;
+    if (typeof value !== "string" ||
+        !/T.*(?:Z|[+-]\d{2}:\d{2})$/.test(value) ||
+        !isISO8601(value, { strict: true, strictSeparator: true })) {
+        return null;
+    }
+    const date = new Date(value);
+    return date.getTime() > Date.now() ? date : null;
+}
+
+async function enqueueScheduled(notifications, scheduledFor) {
+    let timeout;
+    try {
+        // Redis can keep an enqueue pending during a disconnect.
+        const deadline = new Promise((_, reject) => {
+            timeout = setTimeout(() => reject(new Error("Queue response timed out")), 10_000);
+        });
+        await Promise.race([addScheduledNotificationJobs(notifications, scheduledFor), deadline]);
+        return true;
+    } catch (error) {
+        console.error("Could not enqueue scheduled notifications:", error.message);
+        await Notification.updateMany(
+            { _id: { $in: notifications.map(({ _id }) => _id) }, status: "scheduled" },
+            { $set: { status: "failed" } }
+        );
+        return false;
+    } finally {
+        clearTimeout(timeout);
+    }
+}
 
 const createNotificaiton = async (req, res) => {
     try {
@@ -14,19 +48,31 @@ const createNotificaiton = async (req, res) => {
             });
         }
 
+        const scheduledFor = parseSchedule(req.body.scheduledFor);
+        if (scheduledFor === null) {
+            return res.status(400).json({ success: false, message: "Choose a future date and time with a timezone." });
+        }
+
         const notification = await Notification.create({
             user: id,
             recipient,
             channel,
             title,
             message,
-            status: "queued",
+            status: scheduledFor ? "scheduled" : "queued",
+            scheduledFor,
             attempts: 0
         });
-        await addNotificationJob(notification._id);
+        if (scheduledFor) {
+            if (!await enqueueScheduled([notification], scheduledFor)) {
+                return res.status(503).json({ success: false, message: "The schedule could not be confirmed. Check the notification archive." });
+            }
+        } else {
+            await addNotificationJob(notification._id);
+        }
         return res.status(201).json({
             success: true,
-            message: "Notification queued successfully.",
+            message: scheduledFor ? "Notification scheduled." : "Notification queued successfully.",
             notification
         });
 
@@ -64,6 +110,11 @@ const createBulkNotifications = async (req, res) => {
             });
         }
 
+        const scheduledFor = parseSchedule(req.body.scheduledFor);
+        if (scheduledFor === null) {
+            return res.status(400).json({ success: false, message: "Choose a future date and time with a timezone." });
+        }
+
         const notifications = await Notification.insertMany(
             uniqueRecipients.map((recipient) => ({
                 user: id,
@@ -71,17 +122,24 @@ const createBulkNotifications = async (req, res) => {
                 channel,
                 title,
                 message,
-                status: "queued",
+                status: scheduledFor ? "scheduled" : "queued",
+                scheduledFor,
                 attempts: 0
             }))
         );
 
-        await Promise.all(notifications.map((notification) => addNotificationJob(notification._id)));
+        if (scheduledFor) {
+            if (!await enqueueScheduled(notifications, scheduledFor)) {
+                return res.status(503).json({ success: false, message: "The schedule could not be confirmed. Check the notification archive." });
+            }
+        } else {
+            await Promise.all(notifications.map((notification) => addNotificationJob(notification._id)));
+        }
 
         return res.status(201).json({
             success: true,
             count: notifications.length,
-            message: `${notifications.length} notification${notifications.length === 1 ? "" : "s"} queued successfully.`,
+            message: `${notifications.length} notification${notifications.length === 1 ? "" : "s"} ${scheduledFor ? "scheduled" : "queued successfully"}.`,
             notifications
         });
     } catch (err) {
@@ -146,7 +204,48 @@ const getNotification = async (req, res) => {
     }
 };
 
+const cancelNotification = async (req, res) => {
+    const { id } = req.params;
+    if (!isObjectIdOrHexString(id)) {
+        return res.status(400).json({ success: false, message: "Invalid notification ID." });
+    }
+
+    const owner = { _id: id, user: req.user.id };
+
+    try {
+        const cancelled = await Notification.findOneAndUpdate(
+            { ...owner, status: "scheduled" },
+            { $set: { status: "cancelled" } },
+            { returnDocument: "after" }
+        );
+        if (cancelled) {
+            return res.json({ success: true, notification: cancelled });
+        }
+
+        const notification = await Notification.findOne(owner);
+        if (!notification) {
+            return res.status(404).json({ success: false, message: "Notification not found." });
+        }
+        if (notification.status === "cancelled") {
+            return res.json({ success: true, notification });
+        }
+
+        return res.status(409).json({
+            success: false,
+            message: "Only notifications still waiting to dispatch can be cancelled.",
+            notification,
+        });
+    } catch (error) {
+        console.error("Could not cancel notification:", error.message);
+        return res.status(500).json({ success: false, message: "Could not cancel the notification." });
+    }
+};
+
 const syncCreate = async (req, res) => {
+    if (req.body?.scheduledFor !== undefined) {
+        return res.status(400).json({ success: false, message: "Use the queue to schedule a notification." });
+    }
+
     try {
         const { id } = req.user;
         const { recipient, channel, title, message } = req.body;
@@ -217,4 +316,4 @@ const syncCreate = async (req, res) => {
 
 
 
-module.exports = {createNotificaiton, createBulkNotifications, ListNotifications, getNotification, syncCreate};
+module.exports = {createNotificaiton, createBulkNotifications, ListNotifications, getNotification, cancelNotification, syncCreate};

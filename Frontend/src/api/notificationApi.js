@@ -8,6 +8,10 @@ export const createBulkNotifications = (data) => {
   return api.post("/notification/bulk", data);
 };
 
+export const cancelScheduledNotification = (id) => {
+  return api.post(`/notification/${id}/cancel`);
+};
+
 export const getNotifications = () => {
   return api.get("/notification");
 };

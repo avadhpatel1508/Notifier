@@ -10,6 +10,8 @@ const getDashboard = async (req, res) => {
       processing,
       sent,
       failed,
+      scheduled,
+      cancelled,
       recentActivities,
     ] = await Promise.all([
       Notification.countDocuments({
@@ -36,12 +38,15 @@ const getDashboard = async (req, res) => {
         status: "failed",
       }),
 
+      Notification.countDocuments({ user: userId, status: "scheduled" }),
+      Notification.countDocuments({ user: userId, status: "cancelled" }),
+
       Notification.find({
         user: userId,
       })
         .sort({ createdAt: -1 })
         .limit(5)
-        .select("recipient channel title message status createdAt"),
+        .select("recipient channel title message status createdAt scheduledFor"),
     ]);
 
     const successRate =
@@ -56,6 +61,8 @@ const getDashboard = async (req, res) => {
           processing,
           sent,
           failed,
+          scheduled,
+          cancelled,
           successRate,
         },
         recentActivities,

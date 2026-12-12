@@ -31,9 +31,11 @@ const notificationSchema = new mongoose.Schema({
 
     status: {
         type: String,
-        enum: ["pending", "queued", "processing", "sent", "failed", "cancelled"],
+        enum: ["pending", "scheduled", "queued", "processing", "sent", "failed", "cancelled"],
         default: "queued",
     },
+
+    scheduledFor: Date,
 
     attempts: {
         type: Number,

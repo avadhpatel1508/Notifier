@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Bell, ChevronDown, Copy, Mail, Terminal } from "lucide-react";
 import toast from "react-hot-toast";
 
@@ -8,11 +9,32 @@ const dateFormat = new Intl.DateTimeFormat(undefined, {
   minute: "2-digit",
 });
 
-function NotificationRow({ notification }) {
-  const { channel, status, title, recipient, createdAt, message, attempts, retryCount, _id } = notification;
+const scheduleFormat = new Intl.DateTimeFormat(undefined, {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+  timeZoneName: "short",
+});
+
+function NotificationRow({ notification, onCancel }) {
+  const [cancelling, setCancelling] = useState(false);
+  const { channel, status, title, recipient, createdAt, scheduledFor, message, attempts, retryCount, _id } = notification;
   const ChannelIcon = channel === "email" ? Mail : Terminal;
-  const date = createdAt && new Date(createdAt);
+  const dateValue = status === "scheduled" ? scheduledFor : createdAt;
+  const date = dateValue && new Date(dateValue);
   const formattedDate = date && Number.isFinite(date.getTime()) ? dateFormat.format(date) : null;
+
+  async function cancelSchedule() {
+    if (!window.confirm("Cancel this scheduled notification?")) return;
+    setCancelling(true);
+    try {
+      await onCancel(_id);
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   async function copyRecipient() {
     try {
@@ -40,12 +62,18 @@ function NotificationRow({ notification }) {
         </summary>
         <div className="notification-payload">
           <p>{message || "No message content."}</p>
+          {scheduledFor && <p>Scheduled for <time dateTime={scheduledFor}>{scheduleFormat.format(new Date(scheduledFor))}</time></p>}
           <div className="notification-metadata">
-            {formattedDate && <time className="notification-payload-date" dateTime={date.toISOString()}>{formattedDate}</time>}
+            {formattedDate && status !== "scheduled" && <time className="notification-payload-date" dateTime={date.toISOString()}>{formattedDate}</time>}
             {channel && <span className="capitalize">{channel}</span>}
             {attempts > 0 && <span>Attempts: {attempts}</span>}
             {attempts == null && retryCount > 0 && <span>Retries: {retryCount}</span>}
             {_id && <code>{_id}</code>}
+            {status === "scheduled" && onCancel && (
+              <button type="button" className="ui-button" onClick={cancelSchedule} disabled={cancelling}>
+                {cancelling ? "Cancelling…" : "Cancel scheduled delivery"}
+              </button>
+            )}
             {recipient && (
               <button type="button" className="ui-text-link" onClick={copyRecipient}>
                 <Copy size={14} aria-hidden="true" /> Copy recipient
@@ -58,7 +86,7 @@ function NotificationRow({ notification }) {
   );
 }
 
-export default function NotificationList({ notifications = [], emptyMessage = "No notifications found.", emptyAction }) {
+export default function NotificationList({ notifications = [], emptyMessage = "No notifications found.", emptyAction, onCancel }) {
   if (notifications.length === 0) {
     return (
       <div className="ui-empty notification-empty">
@@ -72,7 +100,7 @@ export default function NotificationList({ notifications = [], emptyMessage = "N
   return (
     <ul className="notification-list" aria-label="Notification records">
       {notifications.map((notification) => (
-        <NotificationRow key={notification._id} notification={notification} />
+        <NotificationRow key={notification._id} notification={notification} onCancel={onCancel} />
       ))}
     </ul>
   );

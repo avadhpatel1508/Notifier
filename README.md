@@ -262,16 +262,12 @@ cd Notifier
    EMAIL_FROM="Notifier <your_email@gmail.com>"
    ```
 
-4. Start the Backend API Server:
+4. Start the backend API and notification worker:
    ```bash
    npm run dev
    ```
 
-5. In a separate terminal, start the Background Notification Worker:
-   ```bash
-   cd Backend
-   npm run worker
-   ```
+   Both `npm run dev` and `npm start` start the worker automatically. To run it in a separate process, set `RUN_NOTIFICATION_WORKER=false` for the API and start the worker with `npm run worker` from `Backend`.
 
 ---
 
@@ -302,13 +298,16 @@ cd Notifier
 | `GET` | `/api/auth/me` | Protected | Fetch current authenticated user profile |
 | `POST` | `/api/auth/logout` | Public | Clear the browser’s login cookie |
 
-### 📨 Notifications (`/api/notifications`)
+### 📨 Notifications (`/api/notification`)
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/api/notifications` | Protected | Create and enqueue a single notification |
-| `POST` | `/api/notifications/bulk`| Protected | Create and enqueue bulk notifications to multiple recipients |
-| `GET` | `/api/notifications` | Protected | Retrieve all notifications for the authenticated user |
-| `GET` | `/api/notifications/:id`| Protected | Retrieve detailed notification payload and status by ID |
+| `POST` | `/api/notification/create` | Protected | Queue or schedule one notification |
+| `POST` | `/api/notification/bulk` | Protected | Queue or schedule a notification for each recipient |
+| `GET` | `/api/notification` | Protected | Retrieve all notifications for the authenticated user |
+| `GET` | `/api/notification/:id` | Protected | Retrieve a notification by ID |
+| `POST` | `/api/notification/:id/cancel` | Protected | Cancel a scheduled notification before the worker starts dispatch |
+
+In Compose, choose **Schedule for later** and pick a date and time. In the archive, open a record under **Scheduled** to cancel it. API clients can pass a future ISO 8601 string with a timezone in `scheduledFor` (for example, `2030-02-01T09:30:00+05:30`). Omit the field for immediate delivery.
 
 ### 📊 Dashboard & Metrics (`/api/dashboard`)
 | Method | Endpoint | Access | Description |

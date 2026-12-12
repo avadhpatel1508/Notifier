@@ -13,6 +13,8 @@ const outcomes = [
   { key: "queued", label: "Queued" },
   { key: "processing", label: "Processing" },
   { key: "failed", label: "Failed" },
+  { key: "scheduled", label: "Scheduled" },
+  { key: "cancelled", label: "Cancelled" },
 ];
 
 const filters = [
@@ -139,7 +141,7 @@ export default function Dashboard() {
             <strong>{stats?.total ? `${stats.successRate}%` : "—"}</strong>
             <div className="outcome-meter" aria-hidden="true">
               {outcomeTotal > 0 && outcomes.map(({ key }) => (
-                <span key={key} data-tone={key} style={{ flexGrow: stats[key] }} />
+                <span key={key} data-tone={key} style={{ flexGrow: stats[key] ?? 0 }} />
               ))}
             </div>
             <dl>

@@ -354,6 +354,8 @@ body {
 [data-tone="sent"] { --tone-ink: #215d44; --tone-bg: #e4f1e9; --tone-fill: #508369; }
 [data-tone="queued"] { --tone-ink: #745113; --tone-bg: #f8eed8; --tone-fill: #bc8e37; }
 [data-tone="processing"] { --tone-ink: #244cae; --tone-bg: #e8eefc; --tone-fill: #5e7ccc; }
+[data-tone="scheduled"] { --tone-ink: #204cae; --tone-bg: #e7edfc; --tone-fill: #385cae; }
+[data-tone="cancelled"] { --tone-ink: #5b574c; --tone-bg: #eeede7; --tone-fill: #8c887c; }
 [data-tone="failed"] { --tone-ink: #963d3d; --tone-bg: #f9e9e6; --tone-fill: #bc6965; }
 
 .metric-icon[data-tone], .notification-status {

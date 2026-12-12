@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
 import { Plus, RefreshCw, Search } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
+import toast from "react-hot-toast";
 import DashboardLayout from "../components/DashboardLayout";
 import NotificationList from "../components/NotificationList";
-import { getNotifications } from "../api/notificationApi";
+import { cancelScheduledNotification, getNotifications } from "../api/notificationApi";
 
-const statuses = ["all", "sent", "queued", "processing", "failed"];
+const statuses = ["all", "scheduled", "queued", "processing", "sent", "failed", "cancelled"];
 
 export default function Notifications() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [search, setSearch] = useState("");
-  const [status, setStatus] = useState("all");
+  const [params, setParams] = useSearchParams();
+  const status = statuses.includes(params.get("status")) ? params.get("status") : "all";
 
   const [refresh, setRefresh] = useState(0);
 
@@ -38,12 +40,29 @@ export default function Notifications() {
     setRefresh((current) => current + 1);
   }
 
+  async function cancelNotification(id) {
+    try {
+      const { data } = await cancelScheduledNotification(id);
+      setNotifications((current) => current.map((item) => item._id === id ? data.notification : item));
+      toast.success("Scheduled notification cancelled");
+    } catch (err) {
+      const currentNotification = err.response?.data?.notification;
+      if (currentNotification) {
+        setNotifications((current) => current.map((item) => item._id === id ? currentNotification : item));
+      }
+      toast.error(err.response?.data?.message || "Couldn’t cancel the scheduled notification.");
+    }
+  }
+
   const query = search.trim().toLowerCase();
   const filtered = notifications.filter((item) => {
     const matchesSearch = !query || [item.title, item.recipient, item.message]
       .some((field) => field?.toLowerCase().includes(query));
     return matchesSearch && (status === "all" || item.status === status);
   });
+  if (status === "scheduled") {
+    filtered.sort((first, second) => new Date(first.scheduledFor) - new Date(second.scheduledFor));
+  }
 
   return (
     <DashboardLayout>
@@ -74,7 +93,7 @@ export default function Notifications() {
           </label>
           <div className="ui-filters" role="group" aria-label="Delivery status">
             {statuses.map((item) => (
-              <button key={item} type="button" aria-pressed={status === item} onClick={() => setStatus(item)} className="capitalize">{item}</button>
+              <button key={item} type="button" aria-pressed={status === item} onClick={() => setParams(item === "all" ? {} : { status: item }, { replace: true })} className="capitalize">{item}</button>
             ))}
           </div>
         </div>
@@ -84,6 +103,7 @@ export default function Notifications() {
         ) : (
           <NotificationList
             notifications={filtered}
+            onCancel={cancelNotification}
             emptyMessage={error && notifications.length === 0 ? "Records are unavailable." : query || status !== "all" ? "No notifications match your filters." : "No notifications yet."}
           />
         )}
