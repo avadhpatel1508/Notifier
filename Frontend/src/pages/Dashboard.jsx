@@ -1,231 +1,155 @@
 import { useEffect, useState } from "react";
-import { 
-  Send, 
-  CheckCircle2, 
-  Clock, 
-  AlertOctagon, 
-  RefreshCw, 
-  BarChart3, 
-  Sparkles, 
-  ShieldCheck,
-  Zap,
-  Activity
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bell, Check, CircleAlert, Clock, Plus, RefreshCw } from "lucide-react";
+import { Link } from "react-router";
 
 import DashboardLayout from "../components/DashboardLayout";
-import StatCard from "../components/StatCard";
+import PipelineGraphic from "../components/PipelineGraphic";
 import NotificationList from "../components/NotificationList";
-
 import { getDashboardData } from "../api/dashboardApi";
 import { getNotifications } from "../api/notificationApi";
 
-export default function Dashboard() {
-  const [stats, setStats] = useState({
-    total: 0,
-    queued: 0,
-    processing: 0,
-    sent: 0,
-    failed: 0,
-    successRate: 0,
-  });
+const outcomes = [
+  { key: "sent", label: "Sent" },
+  { key: "queued", label: "Queued" },
+  { key: "processing", label: "Processing" },
+  { key: "failed", label: "Failed" },
+];
 
+const filters = [
+  { key: "all", label: "All" },
+  { key: "active", label: "In progress", statuses: ["queued", "processing"] },
+  { key: "finished", label: "Completed", statuses: ["sent", "failed"] },
+];
+
+export default function Dashboard() {
+  const [stats, setStats] = useState(null);
   const [activities, setActivities] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [activeTab, setActiveTab] = useState("all");
+  const [error, setError] = useState(false);
+  const [filter, setFilter] = useState(filters[0]);
 
-  const fetchDashboard = async (showRefresh = false) => {
-    try {
-      if (showRefresh) setRefreshing(true);
-      const [{ data }, notificationsResponse] = await Promise.all([
-        getDashboardData(),
-        getNotifications(),
-      ]);
-
-      if (data?.data?.stats) {
-        setStats(data.data.stats);
-      }
-      setActivities(notificationsResponse.data.notifications || data.data.recentActivities || []);
-    } catch (err) {
-      console.error("Dashboard fetch error:", err);
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  };
+  const [refresh, setRefresh] = useState(0);
 
   useEffect(() => {
-    fetchDashboard();
-  }, []);
+    let active = true;
+    Promise.all([getDashboardData(), getNotifications().catch(() => null)])
+      .then(([{ data: { data } }, notifications]) => {
+        if (!active) return;
+        setStats(data.stats);
+        setActivities(notifications?.data?.notifications ?? data.recentActivities ?? []);
+      })
+      .catch(() => {
+        if (active) setError(true);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
 
-  // Calculate success rate dynamically if not provided
-  const calculatedSuccessRate = stats.total > 0
-    ? Math.round((stats.sent / stats.total) * 100)
-    : 100;
+    return () => { active = false; };
+  }, [refresh]);
 
-  const processedList = activities.filter((item) => ["sent", "failed"].includes(item.status));
-  const pendingList = activities.filter((item) => ["queued", "processing"].includes(item.status));
-
-  if (loading) {
-    return (
-      <DashboardLayout>
-        <div className="space-y-8 animate-pulse">
-          <div className="h-16 w-1/3 rounded-2xl glass-panel" />
-          <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4">
-            {[1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-44 rounded-2xl glass-panel" />
-            ))}
-          </div>
-          <div className="h-96 rounded-2xl glass-panel" />
-        </div>
-      </DashboardLayout>
-    );
+  function refreshDashboard() {
+    setLoading(true);
+    setError(false);
+    setRefresh((current) => current + 1);
   }
+
+  const metrics = [
+    { label: "Total notifications", count: stats?.total, icon: Bell, tone: "blue", description: "Across all channels" },
+    { label: "In progress", count: stats && stats.queued + stats.processing, icon: Clock, tone: "queued", description: "Queued or processing" },
+    { label: "Sent", count: stats?.sent, icon: Check, tone: "sent", description: "Processed successfully" },
+    { label: "Failed", count: stats?.failed, icon: CircleAlert, tone: "failed", description: "Unsuccessful deliveries" },
+  ];
+
+  const recent = activities
+    .filter((item) => !filter.statuses || filter.statuses.includes(item.status))
+    .slice(0, 5);
+  const outcomeTotal = outcomes.reduce((sum, { key }) => sum + (stats?.[key] ?? 0), 0);
 
   return (
     <DashboardLayout>
-      {/* Header Banner */}
-      <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <h1 className="text-3xl font-extrabold tracking-tight bg-gradient-to-r from-white via-slate-100 to-indigo-200 bg-clip-text text-transparent">
-              Notification Engine
-            </h1>
-            <span className="flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-300 border border-emerald-500/20 shadow-sm">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-              Live Queue
-            </span>
+      <section className="delivery-hero" data-enter aria-labelledby="delivery-title">
+        <div className="delivery-hero-copy">
+          <h1 id="delivery-title">Delivery overview</h1>
+          <p>Send notifications and track what happens after they enter the queue.</p>
+          <Link className="ui-button ui-button-primary" to="/notifications/create">
+            <Plus size={18} aria-hidden="true" /> New notification
+          </Link>
+        </div>
+        <PipelineGraphic />
+      </section>
+
+      {error && <p className="workspace-error" role="alert">Couldn’t refresh the dashboard. Use the refresh button to try again.</p>}
+
+      <div className="metrics-grid" aria-label="Delivery metrics" aria-busy={loading}>
+        {metrics.map(({ label, count, icon: Icon, tone, description }) => (
+          <div className="metric" key={label}>
+            <div className="metric-label">
+              <span className="metric-icon" data-tone={tone}><Icon size={17} aria-hidden="true" /></span>
+              <span>{label}</span>
+            </div>
+            <strong>{count?.toLocaleString() ?? "—"}</strong>
+            <span className="metric-description">{description}</span>
           </div>
-          <p className="mt-1 text-sm text-slate-400">
-            Real-time BullMQ & Redis worker monitoring with instant retry fallbacks.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => fetchDashboard(true)}
-            disabled={refreshing}
-            className="flex items-center gap-2 rounded-xl glass-panel-interactive px-4 py-2.5 text-xs font-semibold text-slate-200 hover:text-white border border-white/10"
-          >
-            <RefreshCw size={14} className={refreshing ? "animate-spin text-indigo-400" : ""} />
-            <span>{refreshing ? "Syncing..." : "Sync Engine"}</span>
-          </button>
-        </div>
+        ))}
       </div>
 
-      {/* 3D FLASH CARDS GRID */}
-      <div className="grid gap-6 md:grid-cols-2 xl:grid-cols-4 mb-8">
-        <StatCard
-          title="Total Volume"
-          value={stats.total}
-          total={stats.total}
-          color="indigo"
-          icon={Send}
-          subtitle="All notifications"
-          details="Total lifecycle notifications processed through the Redis BullMQ pipeline since engine startup."
-        />
-
-        <StatCard
-          title="Queued / Processing"
-          value={(stats.queued || 0) + (stats.processing || 0)}
-          total={stats.total}
-          color="amber"
-          icon={Clock}
-          subtitle="Awaiting worker"
-          details="Active messages currently sitting in memory waiting for worker concurrency pickup."
-        />
-
-        <StatCard
-          title="Sent & Delivered"
-          value={stats.sent}
-          total={stats.total}
-          color="emerald"
-          icon={CheckCircle2}
-          subtitle="Successfully delivered"
-          details="Notifications successfully delivered to user inboxes or emitted to console streams."
-        />
-
-        <StatCard
-          title="Failed / Dead-Letter"
-          value={stats.failed}
-          total={stats.total}
-          color="rose"
-          icon={AlertOctagon}
-          subtitle="Exceeded max retries"
-          details="Items that failed delivery and exhausted all exponential backoff retries."
-        />
-      </div>
-
-      {/* Performance & Health Ribbon */}
-      <div className="mb-8 p-5 rounded-2xl glass-card border border-white/10 shadow-xl flex flex-col md:flex-row items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-xl bg-gradient-to-tr from-indigo-500 to-emerald-400 p-[1px]">
-            <div className="w-full h-full bg-[#0d1322] rounded-xl flex items-center justify-center text-emerald-400">
-              <ShieldCheck size={24} />
+      <div className="dashboard-columns">
+        <section className="ui-panel activity-panel" aria-labelledby="activity-title">
+          <header className="panel-heading">
+            <div>
+              <h2 id="activity-title">Recent activity</h2>
+              <p>Latest notifications across email and console.</p>
+            </div>
+            <button className="ui-button ui-icon-button" type="button" disabled={loading} onClick={refreshDashboard} aria-label="Refresh dashboard" title="Refresh dashboard">
+              <RefreshCw size={17} className={loading ? "motion-safe:animate-spin" : undefined} />
+            </button>
+          </header>
+          <div className="activity-toolbar">
+            <div className="ui-filters" role="group" aria-label="Activity status">
+              {filters.map((item) => (
+                <button key={item.key} type="button" aria-pressed={filter.key === item.key} onClick={() => setFilter(item)}>
+                  {item.label}
+                </button>
+              ))}
             </div>
           </div>
-          <div>
-            <h4 className="text-sm font-bold text-white flex items-center gap-2">
-              Queue Health Score: <span className="text-emerald-400 font-extrabold">{calculatedSuccessRate}%</span>
-            </h4>
-            <p className="text-xs text-slate-400">
-              High throughput worker execution with automated retry mechanism.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-6 text-xs text-slate-300">
-          <div className="flex items-center gap-2">
-            <Zap size={15} className="text-indigo-400" />
-            <span>Worker: <strong className="text-white">Active</strong></span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Activity size={15} className="text-cyan-400" />
-            <span>Rate: <strong className="text-white">Instant</strong></span>
-          </div>
-        </div>
-      </div>
-
-      {/* Activity Streams Split Layout */}
-      <div className="grid gap-8 xl:grid-cols-2">
-        {/* Processed Feed */}
-        <section className="glass-panel rounded-2xl p-6 border border-white/10 shadow-xl flex flex-col">
-          <div className="mb-5 flex items-center justify-between pb-3 border-b border-white/10">
-            <div className="flex items-center gap-2.5">
-              <div className="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-sm shadow-emerald-400/50" />
-              <h2 className="text-base font-bold text-white">Processed Logs</h2>
-            </div>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
-              {processedList.length} items
-            </span>
-          </div>
-
-          <div className="flex-1">
+          {loading && !stats ? (
+            <p className="ui-empty" role="status">Loading activity…</p>
+          ) : (
             <NotificationList
-              notifications={processedList}
-              emptyMessage="No processed notifications recorded yet."
+              notifications={recent}
+              emptyMessage={error && !stats ? "Activity is unavailable." : filter.key === "all" ? "No notifications yet." : "No notifications match this filter."}
+              emptyAction={!error && filter.key === "all" ? <Link to="/notifications/create">Create a notification <ArrowRight size={15} aria-hidden="true" /></Link> : null}
             />
-          </div>
+          )}
+          <footer className="panel-footer">
+            <Link className="ui-text-link" to="/notifications">View all notifications <ArrowUpRight size={15} aria-hidden="true" /></Link>
+          </footer>
         </section>
 
-        {/* Pending Feed */}
-        <section className="glass-panel rounded-2xl p-6 border border-white/10 shadow-xl flex flex-col">
-          <div className="mb-5 flex items-center justify-between pb-3 border-b border-white/10">
-            <div className="flex items-center gap-2.5">
-              <div className="w-2.5 h-2.5 rounded-full bg-amber-400 shadow-sm shadow-amber-400/50 animate-pulse" />
-              <h2 className="text-base font-bold text-white">Pending Queue</h2>
+        <section className="ui-panel outcome-panel" aria-labelledby="outcome-title">
+          <header className="panel-heading">
+            <div>
+              <h2 id="outcome-title">Delivery breakdown</h2>
+              <p>Share of all notifications sent successfully.</p>
             </div>
-            <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-amber-500/10 text-amber-300 border border-amber-500/20">
-              {pendingList.length} in queue
-            </span>
-          </div>
-
-          <div className="flex-1">
-            <NotificationList
-              notifications={pendingList}
-              emptyMessage="Queue is clean. No pending notifications."
-            />
+          </header>
+          <div className="outcome-body" aria-busy={loading}>
+            <strong>{stats?.total ? `${stats.successRate}%` : "—"}</strong>
+            <div className="outcome-meter" aria-hidden="true">
+              {outcomeTotal > 0 && outcomes.map(({ key }) => (
+                <span key={key} data-tone={key} style={{ flexGrow: stats[key] }} />
+              ))}
+            </div>
+            <dl>
+              {outcomes.map(({ key, label }) => (
+                <div key={key}>
+                  <dt><span className="outcome-dot" data-tone={key} />{label}</dt>
+                  <dd>{stats?.[key]?.toLocaleString() ?? "—"}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
         </section>
       </div>

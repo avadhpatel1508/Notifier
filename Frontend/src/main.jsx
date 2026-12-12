@@ -1,10 +1,10 @@
-import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { Toaster } from "react-hot-toast";
 
 import App from "./App";
 import "./index.css";
+import "./styles-workspace.css";
 
 import { AuthProvider } from "./context/AuthContext";
 

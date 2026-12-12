@@ -87,7 +87,7 @@ export default function CreateNotification() {
   };
 
   return (
-    <DashboardLayout>
+    <DashboardLayout legacy>
       <div className="mx-auto max-w-6xl">
         {/* Header */}
         <div className="mb-8">

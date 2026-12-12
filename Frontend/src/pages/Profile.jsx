@@ -7,7 +7,7 @@ export default function Profile() {
   const { user } = useAuth();
 
   return (
-    <DashboardLayout>
+    <DashboardLayout legacy>
       <div className="mx-auto max-w-3xl">
         <Link
           to="/dashboard"
