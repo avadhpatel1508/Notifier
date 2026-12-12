@@ -1,372 +1,201 @@
-# 🔔 Notifier — Real-Time Asynchronous Notification Engine
+# Notifier
 
-<div align="center">
+Notifier sends email or console notifications immediately or on a schedule. Use the dashboard to track delivery, the archive to inspect past sends, and the Scheduled filter to cancel a notification before the worker claims it.
 
-![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)
-![Node.js](https://img.shields.io/badge/Node.js-v18%2B-green.svg)
-![Express](https://img.shields.io/badge/Express-5.x-lightgrey.svg)
-![React](https://img.shields.io/badge/React-19.x-blue.svg)
-![Vite](https://img.shields.io/badge/Vite-8.x-646CFF.svg)
-![TailwindCSS](https://img.shields.io/badge/TailwindCSS-v4-38B2AC.svg)
-![Redis](https://img.shields.io/badge/Redis-BullMQ-DC382D.svg)
-![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248.svg)
+[Live app](https://notifier-black.vercel.app/) · [GitHub repository](https://github.com/avadhpatel1508/Notifier) · [MIT License](LICENSE)
 
-**An asynchronous notification service for email and console delivery.**
+## Features
 
-[Key Features](#-key-features) • [Architecture](#-system-architecture) • [Tech Stack](#-tech-stack) • [Quick Start](#-quick-start) • [API Reference](#-api-endpoints) • [Project Structure](#-project-structure)
+- **Compose and preview** a message for one recipient or several recipients in the same request.
+- **Schedule delivery** using the browser’s local time. In **Notifications → Scheduled**, expand a record to cancel it.
+- **Track delivery** with status totals, recent activity, and a searchable archive with 25 records per page.
+- **Stay signed in** across tabs with a seven-day HttpOnly cookie. Signing out revokes the active session in Redis.
 
-</div>
+## Architecture
 
----
+```mermaid
+flowchart LR
+    UI["React + Vite"]
+    Proxy["Same-origin API proxy"]
+    API["Express API"]
+    DB[("MongoDB")]
+    Redis[("Redis")]
+    Worker["Notification worker"]
+    Delivery["SMTP or console"]
 
-## 📖 Overview
-
-**Notifier** is a full-stack, distributed notification platform designed to decouple time-consuming notification delivery (such as SMTP email dispatch and console alerts) from the core API request-response cycle.
-
-By leveraging **Redis** and **BullMQ**, notification payloads are queued instantly and executed concurrently by background worker processes with exponential backoff retries.
-
----
-
-## ✨ Key Features
-
-### 🚀 Backend & Queue Engine
-- **Asynchronous Message Queue**: Offloads message dispatching using **BullMQ** and **Redis** for instantaneous API response times.
-- **Provider Factory Architecture**: Extensible Open/Closed design pattern enabling seamless addition of new channels (`Email`, `Console`, and future `SMS`, `Slack`, `Push`).
-- **Resilient Retry Mechanism**: Automatic exponential backoff retries with dead-letter and failure logging.
-- **Bulk Notification Support**: Parse and queue multiple recipient messages in parallel.
-- **JWT Authentication & Security**: Secure token-based authorization and route protection.
-- **Real-Time Lifecycle Tracking**: Live notification state machine (`QUEUED` ➔ `PROCESSING` ➔ `SENT` / `FAILED`).
-
-### 💎 Frontend & UI/UX
-- **Live Preview Dispatcher**: Real-time notification preview card rendered as you compose messages and select delivery channels.
-- **Searchable Archive**: Live search and filterable status tabs (`All`, `Sent`, `Queued`, `Processing`, `Failed`).
-
----
-
-## 🏛️ System Architecture
-
-```text
-                               ┌────────────────────────────────────────┐
-                               │   Frontend Client (React 19 + Vite)    │
-                               │      Glassmorphic Dashboard & Form     │
-                               └──────────────────┬─────────────────────┘
-                                                  │
-                                       REST API (JWT Auth)
-                                                  │
-                                                  ▼
-                               ┌────────────────────────────────────────┐
-                               │      Express Backend API Server        │
-                               └──────────────────┬─────────────────────┘
-                                                  │
-                      ┌───────────────────────────┴───────────────────────────┐
-                      ▼                                                       ▼
-        ┌───────────────────────────┐                           ┌───────────────────────────┐
-        │  MongoDB Database         │                           │   Redis In-Memory Queue   │
-        │  (Status: QUEUED)         │                           │   (BullMQ Producer)       │
-        └───────────────────────────┘                           └─────────────┬─────────────┘
-                                                                              │
-                                                                       Pulls Job Payload
-                                                                              │
-                                                                              ▼
-                                                                ┌───────────────────────────┐
-                                                                │ Background Worker Process │
-                                                                │ (Status: PROCESSING)      │
-                                                                └─────────────┬─────────────┘
-                                                                              │
-                                                                       ProviderFactory
-                                                                              │
-                                                       ┌──────────────────────┴──────────────────────┐
-                                                       ▼                                             ▼
-                                         ┌───────────────────────────┐                 ┌───────────────────────────┐
-                                         │      Email Provider       │                 │     Console Provider      │
-                                         │     (Nodemailer SMTP)     │                 │      (Standard Out)       │
-                                         └─────────────┬─────────────┘                 └─────────────┬─────────────┘
-                                                       │                                             │
-                                                       └──────────────────────┬──────────────────────┘
-                                                                              │
-                                                                   Updates Job Outcome
-                                                                              ▼
-                                                                ┌───────────────────────────┐
-                                                                │  MongoDB Status Update    │
-                                                                │  (SENT or FAILED + Retry) │
-                                                                └───────────────────────────┘
+    UI --> Proxy --> API
+    API --> DB
+    API -->|Sessions| Redis
+    DB -->|Due notifications| Worker
+    Worker <-->|BullMQ jobs| Redis
+    Worker --> Delivery
+    Worker -->|Delivery status| DB
 ```
 
----
+The API first writes notification records to MongoDB. The worker polls for due records and uses their IDs and attempt counts to enqueue BullMQ jobs. It claims each notification in MongoDB before calling the provider. If Redis disconnects, pending records remain in MongoDB and the worker can enqueue them when Redis reconnects. Scheduled times determine when a record becomes eligible for dispatch, while the worker and queue determine when it runs.
 
-## 🔄 Notification Lifecycle State Machine
+| Status | Meaning |
+| --- | --- |
+| `queued` | Waiting for the worker or for the next retry. |
+| `scheduled` | Set to run at a future time and eligible for cancellation until claimed. |
+| `processing` | Claimed by the worker. |
+| `sent` | The provider accepted the message. For email, this records SMTP acceptance. |
+| `failed` | The provider rejected the message permanently or temporary rejections exhausted the retry limit. |
+| `delivery_unknown` | The worker could not confirm the outcome. The archive shows **Delivery uncertain** and the worker does not resend it automatically. |
+| `cancelled` | The user cancelled the schedule before the worker claimed it. |
 
-```text
-               ┌──────────┐
-               │  QUEUED  │ (Job saved to MongoDB & enqueued to BullMQ)
-               └────┬─────┘
-                    │ Worker picks up job
-                    ▼
-             ┌──────────────┐
-             │  PROCESSING  │ (Provider attempting delivery)
-             └──────┬───────┘
-                    │
-          ┌─────────┴─────────┐
-          │ (Success)         │ (Error / Exception)
-          ▼                   ▼
-    ┌──────────┐        ┌──────────┐
-    │   SENT   │        │  FAILED  │
-    └──────────┘        └────┬─────┘
-                             │
-                      Attempts < Max ?
-                      ┌──────┴──────┐
-                      ▼             ▼
-                 [Auto Retry]   [Dead Letter / Logged]
-```
+The worker retries explicit temporary SMTP rejections with exponential backoff, up to three attempts total.
 
----
+## Quick start
 
-## 🛠️ Tech Stack
+### Prerequisites
 
-### Frontend
-- **Framework**: React 19, Vite
-- **Styling**: Tailwind CSS v4, Vanilla CSS Design Tokens
-- **Icons**: Lucide React
-- **Routing & Feedback**: React Router v7, React Hot Toast
-- **HTTP Client**: Axios
+- Node.js **22.12 or later** and npm
+- MongoDB and Redis instances reachable from the backend
+- An SMTP account for email delivery. The console channel works without SMTP credentials.
 
-### Backend & Database
-- **Runtime**: Node.js, Express.js (v5)
-- **Database**: MongoDB with Mongoose ODM
-- **Queue & Cache**: Redis, BullMQ, ioredis
-- **Mail Delivery**: Nodemailer (SMTP)
-- **Security & Validation**: JSON Web Token (JWT), bcryptjs, validator
+Clone the repository.
 
----
-
-## 📁 Project Structure
-
-```text
-Notifier/
-├── Backend/
-│   ├── src/
-│   │   ├── config/             # DB, Redis, and Mail configurations
-│   │   │   ├── db.js
-│   │   │   ├── mail.js
-│   │   │   └── redis.js
-│   │   ├── controllers/        # Request handlers (Auth, Dashboard, Notifications)
-│   │   │   ├── authController.js
-│   │   │   ├── dashboardController.js
-│   │   │   └── notificationController.js
-│   │   ├── middleware/         # JWT authentication & route guards
-│   │   │   └── userMiddleware.js
-│   │   ├── models/             # Mongoose schemas (User, Notification)
-│   │   │   ├── Notification.js
-│   │   │   └── User.js
-│   │   ├── providers/          # Notification Strategy / Factory Pattern
-│   │   │   ├── ConsoleProvider.js
-│   │   │   ├── EmailProvider.js
-│   │   │   └── ProviderFactory.js
-│   │   ├── queues/             # BullMQ queue instantiation
-│   │   │   └── notificationQueue.js
-│   │   ├── router/             # Express API routes
-│   │   │   ├── dashboardRoute.js
-│   │   │   ├── notificationRouter.js
-│   │   │   └── userAuth.js
-│   │   ├── services/           # Queue distribution services
-│   │   │   └── notificationQueueService.js
-│   │   ├── utils/              # Validation helpers
-│   │   │   └── validate.js
-│   │   ├── workers/            # BullMQ background consumer worker
-│   │   │   └── notificationWorker.js
-│   │   └── app.js              # Express app definition & middleware
-│   ├── .env.example            # Environment variables template
-│   ├── package.json
-│   └── server.js               # API Server entrypoint
-│
-├── Frontend/
-│   ├── src/
-│   │   ├── api/                # Axios API service clients
-│   │   │   ├── authApi.js
-│   │   │   ├── axios.js
-│   │   │   ├── dashboardApi.js
-│   │   │   └── notificationApi.js
-│   │   ├── components/         # Shared UI components
-│   │   │   ├── Button.jsx
-│   │   │   ├── DashboardLayout.jsx
-│   │   │   ├── Navbar.jsx
-│   │   │   ├── NotificationList.jsx
-│   │   │   └── Sidebar.jsx
-│   │   ├── context/            # Auth context provider
-│   │   │   └── AuthContext.jsx
-│   │   ├── pages/              # Application views
-│   │   │   ├── CreateNotification.jsx
-│   │   │   ├── Dashboard.jsx
-│   │   │   ├── Login.jsx
-│   │   │   ├── Notifications.jsx
-│   │   │   ├── Profile.jsx
-│   │   │   └── Register.jsx
-│   │   ├── App.jsx             # Router navigation & protected routes
-│   │   ├── index.css           # Glassmorphic tokens & 3D keyframe styles
-│   │   └── main.jsx            # React root mount & Toast config
-│   ├── index.html
-│   ├── package.json
-│   └── vite.config.js
-│
-├── .gitignore
-├── LICENSE
-└── README.md
-```
-
----
-
-## ⚡ Quick Start
-
-### 1. Prerequisites
-- **Node.js** (v18 or higher)
-- **MongoDB** (Local or MongoDB Atlas)
-- **Redis** (Local instance, Docker, or Redis Cloud)
-
-### 2. Clone the Repository
-```bash
+```sh
 git clone https://github.com/avadhpatel1508/Notifier.git
 cd Notifier
 ```
 
----
+### Backend
 
-### 3. Backend Setup
+Run these commands from the repository root.
 
-1. Navigate to the backend directory and install dependencies:
-   ```bash
-   cd Backend
-   npm install
-   ```
+```sh
+cd Backend
+npm ci
+cp .env.example .env
+```
 
-2. Create a `.env` file based on `.env.example`:
-   ```bash
-   cp .env.example .env
-   ```
+Set the database and Redis connection settings and provide a strong, random `JWT_SECRET` in `Backend/.env`. Add the SMTP settings if you plan to send email. Start the API and worker together.
 
-3. Configure `Backend/.env` with the backend settings and credentials. Keep the MongoDB, Redis, JWT, and SMTP credentials in this file or in your deployment's environment variables.
-   ```env
-   PORT=3000
-   FRONTEND_ORIGIN=http://localhost:5173
-   RUN_NOTIFICATION_WORKER=true
-   MONGO_URL=mongodb://localhost:27017/Notifier
-   JWT_SECRET=your_jwt_secret_key
-   COOKIE_SECURE=false
+```sh
+npm run dev
+```
 
-   # Redis Configuration
-   REDIS_URL=
-   REDIS_HOST=localhost
-   REDIS_PORT=6379
-   REDIS_PASS=
+The API listens on `http://localhost:3000` by default. To run a separate worker, set `RUN_NOTIFICATION_WORKER=false` on the API and run `npm run worker` in another terminal from `Backend`. The standalone production command is `node src/workers/notificationWorker.js`.
 
-   # Email (SMTP) Configuration
-   EMAIL_HOST=smtp.gmail.com
-   EMAIL_PORT=587
-   EMAIL_USER=your_email@gmail.com
-   EMAIL_PASS=your_app_password
-   EMAIL_FROM="Notifier <your_email@gmail.com>"
-   ```
+### Frontend
 
-4. Start the backend API and notification worker:
-   ```bash
-   npm run dev
-   ```
+Open a second terminal at the repository root.
 
-   Both `npm run dev` and `npm start` start the worker automatically. To run it in a separate process, set `RUN_NOTIFICATION_WORKER=false` for the API and start the worker with `npm run worker` from `Backend`.
+```sh
+cd Frontend
+npm ci
+cp .env.example .env
+npm run dev
+```
 
-   For databases created before display names stopped being unique, run `npm run migrate:user-names` once from `Backend` using the target database environment. This removes the old unique index on display names while retaining the unique email index.
+Open [localhost:5173](http://localhost:5173). The local frontend proxies `/api` to `http://localhost:3000/api` by default. Keep the same hostname in your browser URL and backend `FRONTEND_ORIGIN`. In PowerShell, use `Copy-Item .env.example .env` in place of `cp`.
 
-   For hosted Redis, use a TLS-enabled endpoint with a `rediss://` URL and set `REDIS_REQUIRE_TLS=true`. Set `REDIS_CA_CERT` if the provider supplies a custom CA.
+## Environment variables
 
----
+Use the [backend template](Backend/.env.example) and the [frontend template](Frontend/.env.example). Put real credentials in Git-ignored local env files or your host’s environment settings.
 
-### 4. Frontend Setup
+| Backend variable | Purpose |
+| --- | --- |
+| `PORT` | HTTP port. Defaults to `3000` for local development. |
+| `FRONTEND_ORIGIN` | Exact frontend origin, including scheme and any port, with no path or trailing slash. |
+| `RUN_NOTIFICATION_WORKER` | Set to `false` to run the worker as a separate process. |
+| `MONGO_URL` | MongoDB connection string. |
+| `JWT_SECRET` | Secret used to sign session tokens. |
+| `COOKIE_SECURE` | Set to `true` for the deployed HTTPS backend. The local HTTP template uses `false`. |
+| `REDIS_URL` | Redis connection URL. Use `rediss://` with a TLS-enabled endpoint. |
+| `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASS`, `REDIS_TLS` | Alternative connection settings when `REDIS_URL` is omitted. |
+| `REDIS_REQUIRE_TLS` | Set to `true` to require TLS for non-local Redis connections. |
+| `REDIS_CA_CERT` | Optional provider CA certificate for Redis TLS. A quoted PEM can use escaped `\n` line breaks. |
+| `EMAIL_HOST`, `EMAIL_PORT` | SMTP host and port. The mail client uses implicit TLS on port `465`. |
+| `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_FROM` | SMTP credentials and the sender address for queued email. |
 
-1. Navigate to the frontend directory and install dependencies:
-   ```bash
-   cd Frontend
-   npm install
-   ```
+The frontend uses `VITE_API_BASE_URL` for the upstream API. Set it to the public backend URL, such as `https://your-backend.onrender.com/api`, and keep credentials in the backend environment.
 
-2. Copy `.env.example` to `.env` and set `VITE_API_BASE_URL` to the public API address. The default example is `http://localhost:3000/api`. Set `FRONTEND_ORIGIN` in `Backend/.env` to match the URL where the frontend runs. Vite and Vercel use the API URL as the upstream for same-origin `/api` requests. Set the HTTPS API URL in Vercel’s production environment and `COOKIE_SECURE=true` on the deployed backend. Sign-in uses the backend’s seven-day HttpOnly cookie.
+### Database upgrade
 
-   Git ignores the local env files. Commit the examples using placeholders. Vite includes `VITE_` values in the browser bundle, so keep credentials in the backend environment.
+For a database created before display names stopped being unique, run this command once from `Backend` with the target database’s `MONGO_URL`.
 
-3. Start the Vite development server:
-   ```bash
-   npm run dev
-   ```
+```sh
+npm run migrate:user-names
+```
 
-4. Open your browser at `http://localhost:5173`.
+The migration removes the legacy unique name index and preserves the unique email index.
 
----
+## Deployment
 
-## 📡 API Endpoints
+| Setting | Render backend | Vercel frontend |
+| --- | --- | --- |
+| Service or preset | Node Web Service | Vite |
+| Root directory | `Backend` | `Frontend` |
+| Build command | `npm ci` | `npm run build` |
+| Start command | `npm start` | Managed by Vercel |
+| Output directory | Managed by Render | `dist` |
 
-### 🔐 Authentication (`/api/auth`)
-| Method | Endpoint | Access | Description |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/auth/register` | Public | Register a new user account |
-| `POST` | `/api/auth/login` | Public | Authenticate user & return JWT token |
-| `GET` | `/api/auth/me` | Protected | Fetch current authenticated user profile |
-| `POST` | `/api/auth/logout` | Public | Clear the browser’s login cookie |
+On Render, configure the backend environment variables, use the platform-provided `PORT`, and keep the worker running. Free web services can sleep when idle and block SMTP ports including `587`. Use an always-on service with SMTP access when scheduled email must run without traffic. [Render Web Services](https://render.com/docs/web-services) · [Render Free plan limits](https://render.com/docs/free)
 
-### 📨 Notifications (`/api/notification`)
-| Method | Endpoint | Access | Description |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/notification/create` | Protected | Queue or schedule one notification |
-| `POST` | `/api/notification/bulk` | Protected | Queue or schedule a notification for each recipient |
-| `GET` | `/api/notification` | Protected | List up to 25 notifications per page with optional status and search filters |
-| `GET` | `/api/notification/:id` | Protected | Retrieve a notification by ID |
-| `POST` | `/api/notification/:id/cancel` | Protected | Cancel a scheduled notification before the worker starts dispatch |
+On Vercel, set `VITE_API_BASE_URL` in the production environment. The [Vercel configuration](Frontend/vercel.json) sends `/api/*` to the [API proxy](Frontend/api/router.js) and serves the React entry point for browser routes such as `/login` and `/dashboard`. The browser stays on the frontend origin so it can send its session cookie on API requests. [Vite on Vercel](https://vercel.com/docs/frameworks/frontend/vite)
 
-The notification archive accepts `page`, `status`, and `search` query parameters. Its response includes `hasMore` for pagination.
+## API reference
 
-In Compose, choose **Schedule for later** and pick a date and time. In the archive, open a record under **Scheduled** to cancel it. API clients can pass a future ISO 8601 string with a timezone in `scheduledFor` (for example, `2030-02-01T09:30:00+05:30`). Omit the field for immediate delivery.
+Browser requests use the same-origin `/api` proxy and the session cookie. Clients calling the Express backend directly can use `Authorization: Bearer <token>` with the token returned by login.
 
-The worker looks for pending notifications in MongoDB and enqueues them when due. It retries explicit temporary SMTP rejections. A delivery whose outcome could not be confirmed appears as **Delivery uncertain** in the archive.
+| Method | Path | Access | Purpose |
+| --- | --- | --- | --- |
+| POST | `/api/auth/register` | Public | Create an account with `name`, `emailId`, and `password`. |
+| POST | `/api/auth/login` | Public | Sign in with `emailId` and `password`. |
+| GET | `/api/auth/getMe` | Session required | Retrieve the current profile. |
+| POST | `/api/auth/logout` | Session optional | Revoke the supplied session and expire the cookie. |
+| GET | `/api/dashboard` | Session required | Return status totals and up to five recent records. |
+| POST | `/api/notification/create` | Session required | Queue or schedule one notification. |
+| POST | `/api/notification/bulk` | Session required | Queue or schedule one record per unique recipient. |
+| GET | `/api/notification` | Session required | List the current user’s notifications. |
+| GET | `/api/notification/:id` | Session required | Retrieve one of the current user’s notifications. |
+| POST | `/api/notification/:id/cancel` | Session required | Cancel an unclaimed scheduled notification. |
+| POST | `/api/notification/create/sync` | Session required | Send one email inline without scheduling. |
 
-### 📊 Dashboard & Metrics (`/api/dashboard`)
-| Method | Endpoint | Access | Description |
-| :--- | :--- | :--- | :--- |
-| `GET` | `/api/dashboard` | Protected | Retrieve queue statistics, volume counts, and recent logs |
+The archive accepts `page` (starting at 1), `status`, and `search`. The response includes `hasMore`. The dashboard accepts `activity=all`, `activity=active`, or `activity=finished`.
 
----
+For single sends, pass `recipient`, `channel` (`email` or `console`), `title`, and `message`. For bulk sends, replace `recipient` with a `recipients` array. To schedule either form, add a future ISO 8601 timestamp with a timezone. Omit `scheduledFor` to queue delivery immediately.
 
-## 🧩 Adding New Notification Channels
+This request body schedules a bulk send with `POST /api/notification/bulk`.
 
-The service implements the **Provider Factory Pattern**. To add a new notification channel (e.g. `SMS` or `Slack`):
+```json
+{
+  "recipients": ["team@example.com", "ops@example.com"],
+  "channel": "email",
+  "title": "Maintenance reminder",
+  "message": "The maintenance window starts in one hour.",
+  "scheduledFor": "2030-02-01T09:30:00+05:30"
+}
+```
 
-1. **Create the Provider Class** under `Backend/src/providers/SMSProvider.js`:
-   ```javascript
-   class SMSProvider {
-     async send({ recipient, message }) {
-       // Integration with Twilio / AWS SNS / etc.
-       return { success: true };
-     }
-   }
-   module.exports = SMSProvider;
-   ```
+## Project structure
 
-2. **Register the Provider** in `Backend/src/providers/ProviderFactory.js`:
-   ```javascript
-   const SMSProvider = require("./SMSProvider");
+| Location | Contents |
+| --- | --- |
+| [Backend/server.js](Backend/server.js) | API and worker startup |
+| [Backend/src/router](Backend/src/router) and [Backend/src/controllers](Backend/src/controllers) | Express routes and request handlers |
+| [Backend/src/services](Backend/src/services) | MongoDB outbox polling, queue submission, and Redis session management |
+| [Backend/src/workers](Backend/src/workers) and [Backend/src/providers](Backend/src/providers) | Notification processing and delivery |
+| [Backend/src/models](Backend/src/models) | MongoDB schemas and indexes |
+| [Frontend/src](Frontend/src) | React pages, routing, and shared components |
+| [Frontend/api](Frontend/api) | Vercel API proxy |
 
-   class ProviderFactory {
-     static getProvider(channel) {
-       switch (channel) {
-         case "email": return new EmailProvider();
-         case "console": return new ConsoleProvider();
-         case "sms": return new SMSProvider();
-         default: throw new Error(`Unsupported channel: ${channel}`);
-       }
-     }
-   }
-   ```
+The frontend uses React 19, Vite 8, React Router, Axios, and Tailwind CSS 4. The backend uses Express 5, Mongoose, ioredis, BullMQ, and Nodemailer.
 
-3. The BullMQ worker and queue handle execution without any changes to the core queue engine.
+To add another delivery channel, implement its provider, register it in [ProviderFactory.js](Backend/src/providers/ProviderFactory.js), update the channel enum in [Notification.js](Backend/src/models/Notification.js), and expose it in Compose if browser users should be able to select it.
 
----
+## Checks
 
-## 📄 License
+Run these checks from `Frontend`.
 
-Distributed under the **MIT License**. See `LICENSE` for more information.
+```sh
+npm run lint
+npm run build
+```
+
+## License
+
+Notifier is available under the [MIT License](LICENSE).
