@@ -273,6 +273,10 @@ cd Notifier
 
    Both `npm run dev` and `npm start` start the worker automatically. To run it in a separate process, set `RUN_NOTIFICATION_WORKER=false` for the API and start the worker with `npm run worker` from `Backend`.
 
+   For databases created before display names stopped being unique, run `npm run migrate:user-names` once from `Backend` using the target database environment. This removes the old unique index on display names while retaining the unique email index.
+
+   For hosted Redis, use a TLS-enabled endpoint with a `rediss://` URL and set `REDIS_REQUIRE_TLS=true`. Set `REDIS_CA_CERT` if the provider supplies a custom CA.
+
 ---
 
 ### 4. Frontend Setup
@@ -311,11 +315,15 @@ cd Notifier
 | :--- | :--- | :--- | :--- |
 | `POST` | `/api/notification/create` | Protected | Queue or schedule one notification |
 | `POST` | `/api/notification/bulk` | Protected | Queue or schedule a notification for each recipient |
-| `GET` | `/api/notification` | Protected | Retrieve all notifications for the authenticated user |
+| `GET` | `/api/notification` | Protected | List up to 25 notifications per page with optional status and search filters |
 | `GET` | `/api/notification/:id` | Protected | Retrieve a notification by ID |
 | `POST` | `/api/notification/:id/cancel` | Protected | Cancel a scheduled notification before the worker starts dispatch |
 
+The notification archive accepts `page`, `status`, and `search` query parameters. Its response includes `hasMore` for pagination.
+
 In Compose, choose **Schedule for later** and pick a date and time. In the archive, open a record under **Scheduled** to cancel it. API clients can pass a future ISO 8601 string with a timezone in `scheduledFor` (for example, `2030-02-01T09:30:00+05:30`). Omit the field for immediate delivery.
+
+The worker looks for pending notifications in MongoDB and enqueues them when due. It retries explicit temporary SMTP rejections. A delivery whose outcome could not be confirmed appears as **Delivery uncertain** in the archive.
 
 ### 📊 Dashboard & Metrics (`/api/dashboard`)
 | Method | Endpoint | Access | Description |

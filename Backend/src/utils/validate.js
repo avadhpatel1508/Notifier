@@ -1,24 +1,25 @@
 const validator = require("validator");
+const { NAME_MIN_LENGTH, NAME_MAX_LENGTH, validNameLength } = require("./userNameRules");
 
-const validate = (data) => {
-    const { name, emailId, password } = data;
+function validate(data) {
+    const { name, emailId, password } = data || {};
 
-    // Check required fields
-    if (!name || !emailId || !password) {
-        throw new Error("All fields are required.");
+    if ([name, emailId, password].some((value) => typeof value !== "string" || !value.trim())) {
+        return "All fields are required.";
     }
 
-    // Name validation
-    if (name.trim().length < 2 || name.trim().length > 50) {
-        throw new Error("Name must be between 2 and 50 characters.");
+    if (!validNameLength(name.trim())) {
+        return `Name must be between ${NAME_MIN_LENGTH} and ${NAME_MAX_LENGTH} characters.`;
     }
 
-    // Email validation
-    if (!validator.isEmail(emailId)) {
-        throw new Error("Invalid email address.");
+    if (!validator.isEmail(emailId.trim())) {
+        return "Invalid email address.";
     }
 
-    // Password validation
+    if (Buffer.byteLength(password, "utf8") > 72) {
+        return "Password must be at most 72 bytes.";
+    }
+
     if (!validator.isStrongPassword(password, {
         minLength: 8,
         minLowercase: 1,
@@ -26,10 +27,10 @@ const validate = (data) => {
         minNumbers: 1,
         minSymbols: 1,
     })) {
-        throw new Error(
-            "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number and one special character."
-        );
+        return "Password must contain at least 8 characters, one uppercase letter, one lowercase letter, one number and one special character.";
     }
-};
 
-module.exports =  validate;
+    return null;
+}
+
+module.exports = validate;

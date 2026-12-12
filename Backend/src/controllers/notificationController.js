@@ -1,7 +1,6 @@
 const Notification = require("../models/Notification");
 const { isObjectIdOrHexString } = require("mongoose");
 const { isISO8601 } = require("validator");
-const { addNotificationJob, addScheduledNotificationJobs } = require("../services/notificationQueueService");
 const transporter = require("../config/mail"); 
 
 function parseSchedule(value) {
@@ -13,27 +12,6 @@ function parseSchedule(value) {
     }
     const date = new Date(value);
     return date.getTime() > Date.now() ? date : null;
-}
-
-async function enqueueScheduled(notifications, scheduledFor) {
-    let timeout;
-    try {
-        // Redis can keep an enqueue pending during a disconnect.
-        const deadline = new Promise((_, reject) => {
-            timeout = setTimeout(() => reject(new Error("Queue response timed out")), 10_000);
-        });
-        await Promise.race([addScheduledNotificationJobs(notifications, scheduledFor), deadline]);
-        return true;
-    } catch (error) {
-        console.error("Could not enqueue scheduled notifications:", error.message);
-        await Notification.updateMany(
-            { _id: { $in: notifications.map(({ _id }) => _id) }, status: "scheduled" },
-            { $set: { status: "failed" } }
-        );
-        return false;
-    } finally {
-        clearTimeout(timeout);
-    }
 }
 
 const createNotificaiton = async (req, res) => {
@@ -61,15 +39,9 @@ const createNotificaiton = async (req, res) => {
             message,
             status: scheduledFor ? "scheduled" : "queued",
             scheduledFor,
+            nextAttemptAt: scheduledFor ?? new Date(),
             attempts: 0
         });
-        if (scheduledFor) {
-            if (!await enqueueScheduled([notification], scheduledFor)) {
-                return res.status(503).json({ success: false, message: "The schedule could not be confirmed. Check the notification archive." });
-            }
-        } else {
-            await addNotificationJob(notification._id);
-        }
         return res.status(201).json({
             success: true,
             message: scheduledFor ? "Notification scheduled." : "Notification queued successfully.",
@@ -115,6 +87,7 @@ const createBulkNotifications = async (req, res) => {
             return res.status(400).json({ success: false, message: "Choose a future date and time with a timezone." });
         }
 
+        const nextAttemptAt = scheduledFor ?? new Date();
         const notifications = await Notification.insertMany(
             uniqueRecipients.map((recipient) => ({
                 user: id,
@@ -124,17 +97,10 @@ const createBulkNotifications = async (req, res) => {
                 message,
                 status: scheduledFor ? "scheduled" : "queued",
                 scheduledFor,
+                nextAttemptAt,
                 attempts: 0
             }))
         );
-
-        if (scheduledFor) {
-            if (!await enqueueScheduled(notifications, scheduledFor)) {
-                return res.status(503).json({ success: false, message: "The schedule could not be confirmed. Check the notification archive." });
-            }
-        } else {
-            await Promise.all(notifications.map((notification) => addNotificationJob(notification._id)));
-        }
 
         return res.status(201).json({
             success: true,
@@ -153,15 +119,39 @@ const createBulkNotifications = async (req, res) => {
 
 const ListNotifications = async (req, res) => {
     try {
-        const {id} = req.user;
-        const notifications = await Notification.find({
-            user: id
-        }).sort({ createdAt: -1 });
+        const { id } = req.user;
+        const { status = "all", search = "", page: requestedPage = "1" } = req.query;
+        const pageSize = 25;
+        const page = Number(requestedPage);
+        const validStatuses = Notification.schema.path("status").enumValues;
+        if (typeof requestedPage !== "string" || !/^\d+$/.test(requestedPage) ||
+            !Number.isSafeInteger(page * pageSize) || page < 1 ||
+            typeof search !== "string" || search.length > 100 ||
+            (status !== "all" && !validStatuses.includes(status))) {
+            return res.status(400).json({ success: false, message: "Invalid notification filters." });
+        }
 
+        const filter = { user: id };
+        if (status !== "all") filter.status = status;
+        const term = search.trim();
+        if (term) {
+            const pattern = new RegExp(term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+            filter.$or = [{ title: pattern }, { recipient: pattern }, { message: pattern }];
+        }
+
+        const sort = status === "scheduled" ? { scheduledFor: 1, _id: 1 } : { createdAt: -1, _id: -1 };
+        const records = await Notification.find(filter)
+            .sort(sort)
+            .skip((page - 1) * pageSize)
+            .limit(pageSize + 1)
+            .lean();
+        const notifications = records.slice(0, pageSize);
         return res.status(200).json({
             success: true,
             count: notifications.length,
-            notifications
+            notifications,
+            page,
+            hasMore: records.length > pageSize,
         });
 
     } catch (err) {

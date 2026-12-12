@@ -1,31 +1,78 @@
+const Notification = require("../models/Notification");
 const notificationQueue = require("../queues/notificationQueue");
+const redis = require("../config/redis");
 
-const deliveryOptions = {
-    attempts: 3,
-    backoff: {
-        type: "exponential",
-        delay: 5000,
-    },
-    removeOnComplete: true,
-    removeOnFail: false,
-};
+const outboxIntervalMs = 2_000;
+const deliveryLeaseMs = 15 * 60_000;
 
-const addNotificationJob = (notificationId) => {
-    return notificationQueue.add("send-notification", { notificationId }, deliveryOptions);
-};
+async function dispatchPendingNotifications() {
+    const now = new Date();
+    const stale = new Date(now.getTime() - deliveryLeaseMs);
+    // A stopped worker may already have submitted its message to SMTP.
+    await Notification.updateMany(
+        {
+            status: "processing",
+            $or: [
+                { processingStartedAt: { $lte: stale } },
+                { processingStartedAt: null, updatedAt: { $lte: stale } },
+            ],
+        },
+        {
+            $set: { status: "delivery_unknown" },
+            $unset: { processingStartedAt: "" },
+        }
+    );
 
-const addScheduledNotificationJobs = (notifications, scheduledFor) => {
-    const timestamp = Date.now();
-    return notificationQueue.addBulk(notifications.map(({ _id }) => ({
+    if (redis.status !== "ready") return;
+
+    const pending = await Notification.find({
+        status: { $in: ["queued", "scheduled"] },
+        $or: [
+            { nextAttemptAt: { $lte: now } },
+            { nextAttemptAt: null, scheduledFor: { $lte: now } },
+            { nextAttemptAt: null, scheduledFor: null },
+        ],
+    })
+        .sort({ nextAttemptAt: 1, scheduledFor: 1, _id: 1 })
+        .limit(50)
+        .select("_id attempts")
+        .lean();
+
+    if (!pending.length) return;
+
+    await notificationQueue.addBulk(pending.map(({ _id, attempts = 0 }) => ({
         name: "send-notification",
-        data: { notificationId: _id },
+        data: { notificationId: _id.toString(), expectedAttempts: attempts },
         opts: {
-            ...deliveryOptions,
-            jobId: _id.toString(),
-            timestamp,
-            delay: Math.max(0, scheduledFor.getTime() - timestamp),
+            jobId: `${_id}-${attempts}`,
+            removeOnComplete: true,
+            removeOnFail: true,
         },
     })));
-};
+}
 
-module.exports = { addNotificationJob, addScheduledNotificationJobs };
+function startNotificationOutbox(worker) {
+    let stopped = false;
+    let timer;
+
+    async function poll() {
+        try {
+            await dispatchPendingNotifications();
+        } catch (error) {
+            console.error("Notification outbox scan failed:", error.message);
+        } finally {
+            if (!stopped) {
+                timer = setTimeout(poll, outboxIntervalMs);
+                timer.unref();
+            }
+        }
+    }
+
+    worker.once("closing", () => {
+        stopped = true;
+        clearTimeout(timer);
+    });
+    poll();
+}
+
+module.exports = startNotificationOutbox;

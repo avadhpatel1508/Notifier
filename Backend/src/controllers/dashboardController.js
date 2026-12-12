@@ -3,6 +3,9 @@ const Notification = require('../models/Notification')
 const getDashboard = async (req, res) => {
   try {
     const userId = req.user.id || req.user._id;
+    const activity = { user: userId };
+    if (req.query.activity === "active") activity.status = { $in: ["queued", "processing"] };
+    if (req.query.activity === "finished") activity.status = { $in: ["sent", "failed", "delivery_unknown"] };
 
     const [
       total,
@@ -12,6 +15,7 @@ const getDashboard = async (req, res) => {
       failed,
       scheduled,
       cancelled,
+      delivery_unknown,
       recentActivities,
     ] = await Promise.all([
       Notification.countDocuments({
@@ -41,12 +45,13 @@ const getDashboard = async (req, res) => {
       Notification.countDocuments({ user: userId, status: "scheduled" }),
       Notification.countDocuments({ user: userId, status: "cancelled" }),
 
-      Notification.find({
-        user: userId,
-      })
-        .sort({ createdAt: -1 })
+      Notification.countDocuments({ user: userId, status: "delivery_unknown" }),
+
+      Notification.find(activity)
+        .sort({ createdAt: -1, _id: -1 })
         .limit(5)
-        .select("recipient channel title message status createdAt scheduledFor"),
+        .select("recipient channel title message status createdAt scheduledFor attempts")
+        .lean(),
     ]);
 
     const successRate =
@@ -63,6 +68,7 @@ const getDashboard = async (req, res) => {
           failed,
           scheduled,
           cancelled,
+          delivery_unknown,
           successRate,
         },
         recentActivities,

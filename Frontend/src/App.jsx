@@ -7,10 +7,21 @@ import CreateNotification from "./pages/CreateNotification";
 import Notifications from "./pages/Notifications";
 import Profile from "./pages/Profile";
 function App() {
-  const { user, loading } = useAuth();
+  const { user, loading, sessionError, retrySession } = useAuth();
 
   if (loading) {
     return <main className="app-loading" role="status">Loading workspace…</main>;
+  }
+
+  if (sessionError) {
+    return (
+      <main className="app-loading">
+        <div className="space-y-3 text-center">
+          <p role="alert">Couldn’t check your session. Please try again.</p>
+          <button type="button" className="ui-button" onClick={retrySession}>Retry session check</button>
+        </div>
+      </main>
+    );
   }
 
   return (

@@ -57,11 +57,12 @@ function NotificationRow({ notification, onCancel }) {
             <span>{recipient}</span>
           </span>
           {formattedDate && <time dateTime={date.toISOString()}>{formattedDate}</time>}
-          <span className="notification-status" data-tone={status}>{status || "Unknown"}</span>
+          <span className="notification-status" data-tone={status}>{status === "delivery_unknown" ? "Delivery uncertain" : status || "Unknown"}</span>
           <ChevronDown size={15} className="notification-chevron" aria-hidden="true" />
         </summary>
         <div className="notification-payload">
           <p>{message || "No message content."}</p>
+          {status === "delivery_unknown" && <p>Delivery couldn’t be confirmed. Check with the recipient before sending it again.</p>}
           {scheduledFor && <p>Scheduled for <time dateTime={scheduledFor}>{scheduleFormat.format(new Date(scheduledFor))}</time></p>}
           <div className="notification-metadata">
             {formattedDate && status !== "scheduled" && <time className="notification-payload-date" dateTime={date.toISOString()}>{formattedDate}</time>}

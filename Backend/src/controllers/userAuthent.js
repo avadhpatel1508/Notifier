@@ -1,117 +1,108 @@
-require("dotenv").config();
 const bcrypt = require("bcryptjs");
-const jwt = require("jsonwebtoken");
-const User = require('../models/User');
-const validate = require('../utils/validate');
-const redisClient  = require("../config/redis");
+const User = require("../models/User");
+const validate = require("../utils/validate");
+const {
+    createSession, getRequestToken, revokeSession, verifyToken,
+    sessionSeconds, tokenCookieOptions, sessionUnavailable,
+} = require("../services/sessionService");
 
-const tokenCookieOptions = { httpOnly: true, secure: process.env.COOKIE_SECURE === "true", sameSite: "lax", path: "/" };
+function publicUser(user) {
+    return { id: user._id, name: user.name, emailId: user.emailId };
+}
 
-const register = async(req, res)=>{
+const register = async (req, res) => {
+    const error = validate(req.body);
+    if (error) {
+        return res.status(400).json({ success: false, message: error });
+    }
+
+    const { name, emailId, password } = req.body;
     try {
-        const{ name, emailId, password}=req.body;
-        validate(req.body);
-        const existingUser = await User.findOne({emailId});
+        const existingUser = await User.findOne({ emailId: emailId.trim() });
+        if (existingUser) {
+            return res.status(409).json({ success: false, message: "Email already registered." });
+        }
 
-        if (existingUser) 
-            return res.status(409).json({ success: false, message: "Email already registered"});
-        
         const hashedPassword = await bcrypt.hash(password, 10);
-        const user = await User.create({name,emailId, password:hashedPassword});
+        const user = publicUser(await User.create({ name, emailId, password: hashedPassword }));
 
-        const token = jwt.sign( { id: user._id, emailId: user.emailId }, process.env.JWT_SECRET, { expiresIn: "7d" } );
-
-        res.status(201).json({
-            success: true,
-            message: "User registered successfully",
-            token,
-            user: {
-                id: user._id,
-                name: user.name,
-                emailId: user.emailId,
-            },
-            data: {
-                id: user._id,
-                name: user.name,
-                emailId: user.emailId,
-            },
-        });
-    } catch (err) {
-        res.status(500).json({ success: false, message: err.message,});
-    }
-}
-const login  = async(req, res)=>{
-    try{
-        const {emailId, password}= req.body;
-        const user = await User.findOne({emailId});
-        if(!user) return res.status(409).json({ success: false, message: "Email not registered"});
-
-        const isMatch = await bcrypt.compare(password, user.password);
-         if(!isMatch){
-            return res.status(401).json({
-                success: false,
-                message: "Invalid credentials",
-            });
+        return res.status(201).json({ success: true, message: "User registered successfully", user, data: user });
+    } catch (error) {
+        if (error.code === 11000 && error.keyPattern?.emailId) {
+            return res.status(409).json({ success: false, message: "Email already registered." });
         }
-        const token = jwt.sign( { id: user._id, emailId: user.emailId }, process.env.JWT_SECRET, { expiresIn: "7d" } );
+        if (error.code === 11000 && error.keyPattern?.name) {
+            return res.status(503).json({ success: false, message: "Registration is awaiting a database update." });
+        }
+        if (error.name === "ValidationError") {
+            return res.status(400).json({ success: false, message: error.message });
+        }
 
+        return res.status(500).json({ success: false, message: "Could not create the account." });
+    }
+};
+
+const login = async (req, res) => {
+    const { emailId, password } = req.body || {};
+    if (typeof emailId !== "string" || typeof password !== "string") {
+        return res.status(400).json({ success: false, message: "Email and password are required." });
+    }
+
+    try {
+        const account = await User.findOne({ emailId: emailId.trim() });
+        if (!account || !await bcrypt.compare(password, account.password)) {
+            return res.status(401).json({ success: false, message: "Invalid credentials." });
+        }
+
+        let token;
         try {
-            if (redisClient.status === "ready") {
-                await redisClient.set(`token:${user._id}`, token, "EX", 60 * 60 * 24 * 7);
-            }
-        } catch (redisErr) {
-            console.warn("Redis token save skipped:", redisErr.message);
+            token = await createSession(account);
+        } catch {
+            return sessionUnavailable(res);
         }
 
-        res.cookie("token", token, { ...tokenCookieOptions, maxAge: 7 * 24 * 60 * 60 * 1000 });
-        return res.status(200).json({
-            success: true,
-            message: "User logged in successfully",
-            token,
-            user: {
-                id: user._id,
-                name: user.name,
-                emailId: user.emailId,
-            },
-            data: {
-                id: user._id,
-                name: user.name,
-                emailId: user.emailId,
-            },
-        });
-
+        const user = publicUser(account);
+        res.cookie("token", token, { ...tokenCookieOptions, maxAge: sessionSeconds * 1000 });
+        return res.status(200).json({ success: true, message: "User logged in successfully", token, user, data: user });
+    } catch {
+        return res.status(500).json({ success: false, message: "Could not sign in." });
     }
-    catch(err){
-        res.status(500).json({success: false, message: err.message});
-    }
-}
+};
 
 const getMe = async (req, res) => {
     try {
         const user = await User.findById(req.user.id).select("-password");
-
         if (!user) {
-            return res.status(404).json({
-                success: false,
-                message: "User not found",
-            });
+            return res.status(404).json({ success: false, message: "User not found." });
         }
 
-        return res.status(200).json({
-            success: true,
-            user,
-            data: user,
-        });
-    } catch (err) {
-        return res.status(500).json({
-            success: false,
-            message: err.message,
-        });
+        return res.status(200).json({ success: true, user, data: user });
+    } catch {
+        return res.status(500).json({ success: false, message: "Could not load the account." });
     }
 };
-const logout = (_req, res) => {
+
+const logout = async (req, res) => {
+    const token = getRequestToken(req);
+    let decoded;
+    if (token) {
+        try {
+            decoded = verifyToken(token);
+        } catch {
+            // An absent, invalid, or expired session can always be cleared.
+        }
+    }
+
+    if (decoded) {
+        try {
+            await revokeSession(decoded.id, token);
+        } catch {
+            return sessionUnavailable(res);
+        }
+    }
+
     res.clearCookie("token", tokenCookieOptions);
     return res.status(204).end();
 };
 
-module.exports = {register, login, logout, getMe};
+module.exports = { register, login, logout, getMe };

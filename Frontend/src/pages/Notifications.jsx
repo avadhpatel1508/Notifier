@@ -6,62 +6,71 @@ import DashboardLayout from "../components/DashboardLayout";
 import NotificationList from "../components/NotificationList";
 import { cancelScheduledNotification, getNotifications } from "../api/notificationApi";
 
-const statuses = ["all", "scheduled", "queued", "processing", "sent", "failed", "cancelled"];
+const statuses = [
+  { value: "all", label: "All" },
+  { value: "scheduled", label: "Scheduled" },
+  { value: "queued", label: "Queued" },
+  { value: "processing", label: "Processing" },
+  { value: "sent", label: "Sent" },
+  { value: "failed", label: "Failed" },
+  { value: "delivery_unknown", label: "Delivery uncertain" },
+  { value: "cancelled", label: "Cancelled" },
+];
 
 export default function Notifications() {
-  const [notifications, setNotifications] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-  const [search, setSearch] = useState("");
   const [params, setParams] = useSearchParams();
-  const status = statuses.includes(params.get("status")) ? params.get("status") : "all";
-
+  const [search, setSearch] = useState("");
   const [refresh, setRefresh] = useState(0);
+  const [result, setResult] = useState(null);
+
+  const requestedStatus = params.get("status");
+  const status = statuses.find(({ value }) => value === requestedStatus)?.value ?? "all";
+  const requestedPage = Number(params.get("page"));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage >= 1 ? requestedPage : 1;
+  const query = search.trim();
+  const requestKey = JSON.stringify([status, page, query, refresh]);
+  const loading = result?.key !== requestKey;
+  const error = !loading && result.error;
 
   useEffect(() => {
-    let active = true;
-    getNotifications()
-      .then(({ data }) => {
-        if (active) setNotifications(data.notifications || []);
-      })
-      .catch(() => {
-        if (active) setError(true);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      getNotifications({ status, page, search: query }, controller.signal)
+        .then(({ data }) => {
+          if (controller.signal.aborted) return;
+          setResult({ key: requestKey, notifications: data.notifications, hasMore: data.hasMore });
+        })
+        .catch(() => {
+          if (!controller.signal.aborted) setResult({ key: requestKey, error: true });
+        });
+    }, 200);
 
-    return () => { active = false; };
-  }, [refresh]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [status, page, query, requestKey]);
 
-  function refreshNotifications() {
-    setLoading(true);
-    setError(false);
-    setRefresh((current) => current + 1);
+  const refreshNotifications = () => setRefresh((current) => current + 1);
+
+  function changePage(nextPage) {
+    setParams((current) => {
+      const next = new URLSearchParams(current);
+      if (nextPage === 1) next.delete("page");
+      else next.set("page", String(nextPage));
+      return next;
+    }, { replace: true });
   }
 
   async function cancelNotification(id) {
     try {
-      const { data } = await cancelScheduledNotification(id);
-      setNotifications((current) => current.map((item) => item._id === id ? data.notification : item));
+      await cancelScheduledNotification(id);
       toast.success("Scheduled notification cancelled");
-    } catch (err) {
-      const currentNotification = err.response?.data?.notification;
-      if (currentNotification) {
-        setNotifications((current) => current.map((item) => item._id === id ? currentNotification : item));
-      }
-      toast.error(err.response?.data?.message || "Couldn’t cancel the scheduled notification.");
+      refreshNotifications();
+    } catch (error) {
+      if (error.response?.status === 409) refreshNotifications();
+      toast.error(error.response?.data?.message || "Couldn’t cancel the scheduled notification.");
     }
-  }
-
-  const query = search.trim().toLowerCase();
-  const filtered = notifications.filter((item) => {
-    const matchesSearch = !query || [item.title, item.recipient, item.message]
-      .some((field) => field?.toLowerCase().includes(query));
-    return matchesSearch && (status === "all" || item.status === status);
-  });
-  if (status === "scheduled") {
-    filtered.sort((first, second) => new Date(first.scheduledFor) - new Date(second.scheduledFor));
   }
 
   return (
@@ -78,10 +87,7 @@ export default function Notifications() {
 
       <section className="ui-panel" aria-labelledby="records-title">
         <header className="panel-heading">
-          <div>
-            <h2 id="records-title">Delivery records</h2>
-            <p>{filtered.length.toLocaleString()} {filtered.length === 1 ? "notification" : "notifications"}</p>
-          </div>
+          <h2 id="records-title">Delivery records</h2>
           <button className="ui-button ui-icon-button" type="button" disabled={loading} onClick={refreshNotifications} aria-label="Refresh notifications" title="Refresh notifications">
             <RefreshCw size={17} className={loading ? "motion-safe:animate-spin" : undefined} />
           </button>
@@ -89,23 +95,36 @@ export default function Notifications() {
         <div className="activity-toolbar records-toolbar">
           <label className="records-search">
             <Search size={17} aria-hidden="true" />
-            <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search notifications" aria-label="Search notifications" />
+            <input
+              type="search"
+              value={search}
+              maxLength={100}
+              onChange={(event) => { setSearch(event.target.value); if (page > 1) changePage(1); }}
+              placeholder="Search notifications"
+              aria-label="Search notifications"
+            />
           </label>
           <div className="ui-filters" role="group" aria-label="Delivery status">
-            {statuses.map((item) => (
-              <button key={item} type="button" aria-pressed={status === item} onClick={() => setParams(item === "all" ? {} : { status: item }, { replace: true })} className="capitalize">{item}</button>
+            {statuses.map(({ value, label }) => (
+              <button key={value} type="button" aria-pressed={status === value} onClick={() => setParams(value === "all" ? {} : { status: value }, { replace: true })}>{label}</button>
             ))}
           </div>
         </div>
-        {error && <p className="workspace-error records-error" role="alert">Couldn’t refresh notifications. Use the refresh button to try again.</p>}
-        {loading && notifications.length === 0 ? (
-          <p className="ui-empty" role="status">Loading notifications…</p>
-        ) : (
+        {error && <p className="workspace-error records-error" role="alert">Couldn’t load notifications. Use the refresh button to try again.</p>}
+        {loading && <p className="ui-empty" role="status">Loading notifications…</p>}
+        {!loading && !error && (
           <NotificationList
-            notifications={filtered}
+            notifications={result.notifications}
             onCancel={cancelNotification}
-            emptyMessage={error && notifications.length === 0 ? "Records are unavailable." : query || status !== "all" ? "No notifications match your filters." : "No notifications yet."}
+            emptyMessage={page > 1 ? "No notifications on this page." : query || status !== "all" ? "No notifications match your filters." : "No notifications yet."}
           />
+        )}
+        {!loading && !error && (page > 1 || result.hasMore) && (
+          <nav className="panel-footer items-center justify-between gap-2 py-3" aria-label="Notification pages">
+            <button type="button" className="ui-button" onClick={() => changePage(page - 1)} disabled={page === 1}>Previous</button>
+            <span className="text-sm">Page {page}</span>
+            <button type="button" className="ui-button" onClick={() => changePage(page + 1)} disabled={!result.hasMore}>Next</button>
+          </nav>
         )}
       </section>
     </DashboardLayout>

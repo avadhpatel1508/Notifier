@@ -6,21 +6,21 @@ import DashboardLayout from "../components/DashboardLayout";
 import PipelineGraphic from "../components/PipelineGraphic";
 import NotificationList from "../components/NotificationList";
 import { getDashboardData } from "../api/dashboardApi";
-import { getNotifications } from "../api/notificationApi";
 
 const outcomes = [
   { key: "sent", label: "Sent" },
   { key: "queued", label: "Queued" },
   { key: "processing", label: "Processing" },
   { key: "failed", label: "Failed" },
+  { key: "delivery_unknown", label: "Delivery uncertain" },
   { key: "scheduled", label: "Scheduled" },
   { key: "cancelled", label: "Cancelled" },
 ];
 
 const filters = [
   { key: "all", label: "All" },
-  { key: "active", label: "In progress", statuses: ["queued", "processing"] },
-  { key: "finished", label: "Completed", statuses: ["sent", "failed"] },
+  { key: "active", label: "In progress" },
+  { key: "finished", label: "Completed" },
 ];
 
 export default function Dashboard() {
@@ -34,11 +34,12 @@ export default function Dashboard() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([getDashboardData(), getNotifications().catch(() => null)])
-      .then(([{ data: { data } }, notifications]) => {
+    const controller = new AbortController();
+    getDashboardData(filter.key, controller.signal)
+      .then(({ data: { data } }) => {
         if (!active) return;
         setStats(data.stats);
-        setActivities(notifications?.data?.notifications ?? data.recentActivities ?? []);
+        setActivities(data.recentActivities ?? []);
       })
       .catch(() => {
         if (active) setError(true);
@@ -47,8 +48,8 @@ export default function Dashboard() {
         if (active) setLoading(false);
       });
 
-    return () => { active = false; };
-  }, [refresh]);
+    return () => { active = false; controller.abort(); };
+  }, [refresh, filter.key]);
 
   function refreshDashboard() {
     setLoading(true);
@@ -63,9 +64,6 @@ export default function Dashboard() {
     { label: "Failed", count: stats?.failed, icon: CircleAlert, tone: "failed", description: "Unsuccessful deliveries" },
   ];
 
-  const recent = activities
-    .filter((item) => !filter.statuses || filter.statuses.includes(item.status))
-    .slice(0, 5);
   const outcomeTotal = outcomes.reduce((sum, { key }) => sum + (stats?.[key] ?? 0), 0);
 
   return (
@@ -110,17 +108,17 @@ export default function Dashboard() {
           <div className="activity-toolbar">
             <div className="ui-filters" role="group" aria-label="Activity status">
               {filters.map((item) => (
-                <button key={item.key} type="button" aria-pressed={filter.key === item.key} onClick={() => setFilter(item)}>
+                <button key={item.key} type="button" aria-pressed={filter.key === item.key} onClick={() => { if (item.key !== filter.key) { setLoading(true); setError(false); setFilter(item); } }}>
                   {item.label}
                 </button>
               ))}
             </div>
           </div>
-          {loading && !stats ? (
+          {loading ? (
             <p className="ui-empty" role="status">Loading activity…</p>
           ) : (
             <NotificationList
-              notifications={recent}
+              notifications={activities}
               emptyMessage={error && !stats ? "Activity is unavailable." : filter.key === "all" ? "No notifications yet." : "No notifications match this filter."}
               emptyAction={!error && filter.key === "all" ? <Link to="/notifications/create">Create a notification <ArrowRight size={15} aria-hidden="true" /></Link> : null}
             />

@@ -31,17 +31,25 @@ const notificationSchema = new mongoose.Schema({
 
     status: {
         type: String,
-        enum: ["pending", "scheduled", "queued", "processing", "sent", "failed", "cancelled"],
+        enum: ["pending", "scheduled", "queued", "processing", "sent", "failed", "cancelled", "delivery_unknown"],
         default: "queued",
     },
 
     scheduledFor: Date,
+    nextAttemptAt: Date,
+    processingStartedAt: Date,
 
     attempts: {
         type: Number,
         default: 0,
     }
 }, { timestamps: true });
+
+notificationSchema.index({ status: 1, nextAttemptAt: 1, scheduledFor: 1 });
+notificationSchema.index({ status: 1, processingStartedAt: 1 });
+notificationSchema.index({ user: 1, createdAt: -1, _id: -1 });
+notificationSchema.index({ user: 1, status: 1, createdAt: -1, _id: -1 });
+notificationSchema.index({ user: 1, status: 1, scheduledFor: 1, _id: 1 });
 
 module.exports =
   mongoose.models.Notification ||

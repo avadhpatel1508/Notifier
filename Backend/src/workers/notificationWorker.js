@@ -3,73 +3,72 @@ function startNotificationWorker() {
     const connection = require("../config/redis");
     const Notification = require("../models/Notification");
     const ProviderFactory = require("../providers/ProviderFactory");
+    const startNotificationOutbox = require("../services/notificationQueueService");
 
     const worker = new Worker(
         "notificationQueue",
         async (job, token) => {
-            let notification = await Notification.findById(job.data.notificationId);
+            const { notificationId, expectedAttempts } = job.data;
+            const current = await Notification.findById(notificationId).select("status scheduledFor nextAttemptAt attempts");
+            if (!current || !["queued", "scheduled"].includes(current.status)) return;
 
-            if (!notification) {
-                throw new Error("Invalid notification");
+            const previousAttempts = current.attempts ?? 0;
+            if (expectedAttempts !== undefined && expectedAttempts !== previousAttempts) return;
+
+            const due = current.nextAttemptAt ?? current.scheduledFor;
+            if (due && due.getTime() > Date.now()) {
+                // Legacy BullMQ jobs may still exist from before the outbox.
+                await job.moveToDelayed(due.getTime(), token);
+                throw new DelayedError();
             }
 
-            if (["sent", "cancelled", "failed"].includes(notification.status)) {
-                return;
-            }
+            const attempts = previousAttempts + 1;
+            const notification = await Notification.findOneAndUpdate(
+                {
+                    _id: notificationId,
+                    status: current.status,
+                    attempts: previousAttempts === 0 ? { $in: [0, null] } : previousAttempts,
+                },
+                {
+                    $set: { status: "processing", processingStartedAt: new Date(), attempts },
+                    $unset: { nextAttemptAt: "" },
+                },
+                { returnDocument: "after" }
+            );
+            if (!notification) return;
 
-            const attempt = job.attemptsMade + 1;
-            if (notification.status === "scheduled") {
-                const scheduledTime = notification.scheduledFor.getTime();
-                if (scheduledTime > Date.now()) {
-                    await job.moveToDelayed(scheduledTime, token);
-                    throw new DelayedError();
-                }
-
-                // Cancellation and dispatch both claim the same scheduled status.
-                notification = await Notification.findOneAndUpdate(
-                    { _id: notification._id, status: "scheduled" },
-                    { $set: { status: "processing", attempts: attempt } },
-                    { returnDocument: "after" }
-                );
-                if (!notification) {
-                    return;
-                }
-            } else {
-                notification.attempts = Math.max(notification.attempts ?? 0, attempt);
-                notification.status = "processing";
-                await notification.save();
-            }
-
+            const claim = { _id: notification._id, status: "processing", attempts };
+            const clearClaim = { processingStartedAt: "" };
             try {
                 const provider = ProviderFactory.getProvider(notification.channel);
                 await provider.send(notification);
             } catch (error) {
-                notification.status = attempt < (job.opts.attempts ?? 1) ? "queued" : "failed";
-                await notification.save();
-                throw error;
+                const code = error.responseCode;
+                const rejected = Number.isInteger(code) && code >= 400 && code < 600;
+                const retry = rejected && code < 500 && attempts < 3;
+                const update = {
+                    status: retry ? "queued" : rejected ? "failed" : "delivery_unknown",
+                };
+                if (retry) {
+                    update.nextAttemptAt = new Date(Date.now() + 5000 * 2 ** (attempts - 1));
+                }
+
+                await Notification.updateOne(claim, { $set: update, $unset: clearClaim });
+                console.error(`Delivery attempt ${attempts} for ${notification._id} ended as ${update.status}`, error.code || "");
+                return;
             }
 
-            notification.status = "sent";
-            await notification.save();
+            await Notification.updateOne(claim, { $set: { status: "sent" }, $unset: clearClaim });
         },
         { connection }
     );
 
-    worker.once("ready", () => {
-        console.log("Notification worker ready");
-    });
-
-    worker.on("completed", (job) => {
-        console.log(`Job ${job.id} completed`);
-    });
-
+    worker.once("ready", () => console.log("Notification worker ready"));
     worker.on("failed", (job, error) => {
         console.error(`Job ${job?.id ?? "unknown"} failed:`, error.message);
     });
-
-    worker.on("error", (error) => {
-        console.error("Notification worker error:", error.message);
-    });
+    worker.on("error", (error) => console.error("Notification worker error:", error.message));
+    startNotificationOutbox(worker);
     return worker;
 }
 

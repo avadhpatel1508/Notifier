@@ -6,7 +6,7 @@ import App from "./App";
 import "./index.css";
 import "./styles-workspace.css";
 
-import { AuthProvider } from "./context/AuthContext";
+import AuthProvider from "./context/AuthProvider";
 
 ReactDOM.createRoot(document.getElementById("root")).render(
     <BrowserRouter>

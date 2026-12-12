@@ -12,6 +12,6 @@ export const cancelScheduledNotification = (id) => {
   return api.post(`/notification/${id}/cancel`);
 };
 
-export const getNotifications = () => {
-  return api.get("/notification");
+export const getNotifications = (params, signal) => {
+  return api.get("/notification", { params, signal });
 };

@@ -1,4 +1,4 @@
 import api from "./axios";
-export const getDashboardData = () => {
-  return api.get("/dashboard");
+export const getDashboardData = (activity, signal) => {
+  return api.get("/dashboard", { params: { activity }, signal });
 };
